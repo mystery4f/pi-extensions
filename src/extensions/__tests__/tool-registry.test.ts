@@ -48,10 +48,10 @@ function registeredTools() {
 	return captured;
 }
 
-async function run(name: string) {
+async function run(name: string, params: Record<string, unknown> = {}) {
 	const tool = registeredTools().find((candidate) => candidate.name === name);
 	assert.ok(tool, `${name} must be registered`);
-	const result = await tool.execute("call-1", {}, undefined, undefined, {} as never);
+	const result = await tool.execute("call-1", params, undefined, undefined, {} as never);
 	return result.content.map((part: { text: string }) => part.text).join("\n");
 }
 
@@ -69,6 +69,29 @@ describe("tool-registry inventories", () => {
 		assert.equal(
 			text,
 			["2 plugin(s):", "  npm:pi-foo — 1 tool(s)", "  git:acme/plugin — 1 tool(s)"].join("\n"),
+		);
+	});
+
+	test("registry_tools narrows to one plugin and can print bare names", async () => {
+		const filtered = await run("registry_tools", { plugin: "acme/plugin" });
+		assert.equal(
+			filtered,
+			["1 tool(s) of git:acme/plugin:", "  beta — git:acme/plugin"].join("\n"),
+		);
+		const names = await run("registry_tools", { plugin: "npm:pi-foo", namesOnly: true });
+		assert.equal(names, ["1 tool(s) of npm:pi-foo:", "alpha"].join("\n"));
+	});
+
+	test("registry_tools names the known plugins when the plugin filter matches nothing", async () => {
+		const text = await run("registry_tools", { plugin: "npm:nope" });
+		assert.equal(
+			text,
+			[
+				'No plugin matching "npm:nope" (normalized: "npm:nope").',
+				"Known plugins:",
+				"  git:acme/plugin",
+				"  npm:pi-foo",
+			].join("\n"),
 		);
 	});
 

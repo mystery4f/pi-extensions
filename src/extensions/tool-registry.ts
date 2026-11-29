@@ -113,7 +113,9 @@ function buildIndex(tools: ToolInfo[]): Map<PluginKey, PluginEntry> {
 function normalizePluginQuery(query: string): string {
 	let q = query.trim();
 	if (!q) return q;
-	// `git:github.com/owner/repo` and `github.com/owner/repo` both mean the same plugin.
+	// An explicit npm id is already normalized; `git:github.com/owner/repo` and
+	// `github.com/owner/repo` both mean the same plugin.
+	if (q.startsWith("npm:")) return q;
 	if (q.startsWith("git:")) q = q.slice(4);
 	if (/^(github\.com[\\/])+/.test(q)) q = q.replace(/^(github\.com[\\/])+/, "");
 	// Bare "owner/repo" reads as a git plugin; a name containing "/" or "@" reads as a package.
@@ -184,19 +186,7 @@ function makeRegistryTool(listTools: () => ToolInfo[]) {
 
 			if (params.plugin) {
 				const key = normalizePluginQuery(params.plugin);
-				let entry = index.get(key);
-				if (!entry) {
-					// Fall back: suffix match on the query (bare name vs npm:/git: id),
-					// then a case-insensitive comparison across all known plugins.
-					const tail = params.plugin.trim().toLowerCase();
-					const candidates = [...index.values()].filter((e) =>
-						e.plugin.toLowerCase().endsWith(tail),
-					);
-					entry =
-						candidates.length > 0
-							? candidates[0]
-							: [...index.values()].find((e) => e.plugin.toLowerCase() === tail);
-				}
+				const entry = findPluginEntry(index, params.plugin);
 				if (!entry) {
 					const known = [...index.keys()].sort();
 					return {
@@ -280,24 +270,85 @@ function makeRegistryTool(listTools: () => ToolInfo[]) {
 	});
 }
 
+/** Resolves a plugin query (npm:/git: id or bare name) to its index entry; undefined when nothing matches. */
+function findPluginEntry(
+	index: Map<PluginKey, PluginEntry>,
+	query: string,
+): PluginEntry | undefined {
+	const direct = index.get(normalizePluginQuery(query));
+	if (direct) return direct;
+	// Fall back: suffix match on the query (bare name vs npm:/git: id),
+	// then a case-insensitive comparison across all known plugins.
+	const tail = query.trim().toLowerCase();
+	const candidates = [...index.values()].filter((e) => e.plugin.toLowerCase().endsWith(tail));
+	if (candidates.length > 0) return candidates[0];
+	return [...index.values()].find((e) => e.plugin.toLowerCase() === tail);
+}
 /** Parameterless inventory: every tool with the plugin that provides it. */
+/** Inventory: every tool with the plugin that provides it, or only one plugin's tools. */
 function makeToolsListTool(listTools: () => ToolInfo[]) {
 	return defineTool({
 		name: "registry_tools",
 		label: "Tools list",
-		description: "List every available tool with the plugin that provides it (name — plugin).",
-		parameters: Type.Object({}),
-		promptSnippet: "registry_tools: list all tools with their plugin, no parameters",
+		description:
+			"List tools with the plugin that provides them (name — plugin). The whole inventory is " +
+			"large; pass plugin to list one plugin's tools only and namesOnly for bare names to " +
+			"paste into a whitelist.",
+		parameters: Type.Object({
+			plugin: Type.Optional(
+				Type.String({
+					description:
+						"Only this plugin's tools, as npm:<pkg> or git:<owner>/<repo> " +
+						"(bare owner/repo or package name also accepted). Omit for every tool.",
+				}),
+			),
+			namesOnly: Type.Optional(
+				Type.Boolean({
+					description: "One tool name per line without the plugin column (default: false).",
+				}),
+			),
+		}),
+		promptSnippet:
+			"registry_tools: list tools with their plugin; plugin=<id> and namesOnly=true narrow it",
 		promptGuidelines: [
-			"For the whole tool inventory with plugin ownership in one call, use `registry_tools`; it takes no parameters.",
+			"For the whole tool inventory with plugin ownership in one call, use `registry_tools`; without parameters it lists every tool.",
+			"For one plugin's tool names, use `registry_tools` with plugin=<npm:/git: id> and namesOnly=true instead of reading the whole inventory.",
 		],
-		async execute() {
+		async execute(_toolCallId, params, _signal, _onUpdate, _ctx) {
 			const all = listTools();
-			const lines = [`${all.length} tool(s):`];
-			for (const tool of all) lines.push(`  ${tool.name} — ${pluginOf(tool).key}`);
+			const index = buildIndex(all);
+			// A filtered answer is built from the index entry (name + description per tool);
+			// the whole inventory keeps the live ToolInfo list.
+			let rows: { name: string; plugin: PluginKey }[];
+			let scope: PluginKey | undefined;
+			if (params.plugin) {
+				const entry = findPluginEntry(index, params.plugin);
+				if (!entry) {
+					const known = [...index.keys()].sort();
+					return {
+						content: [
+							{
+								type: "text",
+								text:
+									`No plugin matching "${params.plugin}" (normalized: "${normalizePluginQuery(params.plugin)}").\n` +
+									`Known plugins:\n${known.map((k) => `  ${k}`).join("\n")}`,
+							},
+						],
+						details: { known },
+					};
+				}
+				rows = entry.tools.map((tool) => ({ name: tool.name, plugin: entry.plugin }));
+				scope = entry.plugin;
+			} else {
+				rows = all.map((tool) => ({ name: tool.name, plugin: pluginOf(tool).key }));
+			}
+			const lines = [`${rows.length} tool(s)${scope ? ` of ${scope}` : ""}:`];
+			for (const row of rows) {
+				lines.push(params.namesOnly ? row.name : `  ${row.name} — ${row.plugin}`);
+			}
 			return {
 				content: [{ type: "text", text: lines.join("\n") }],
-				details: { count: all.length, tools: all.map((tool) => tool.name) },
+				details: { count: rows.length, tools: rows.map((row) => row.name), plugin: scope },
 			};
 		},
 	});
