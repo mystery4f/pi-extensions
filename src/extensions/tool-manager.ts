@@ -34,6 +34,12 @@
  * ~/.pi/agent/tool-manager/data/usage-<device>.jsonl at each turn end. The
  * picker merges every device file and can sort by frequency ("o").
  *
+ * Failure accounting shares that cadence: every failed call's first error line
+ * is folded into a signature and counted in
+ * ~/.pi/agent/tool-manager/data/errors-<device>.jsonl. `/tools usage errors`
+ * ranks the recurring ones, and the `tool_failure_report` tool gives the model
+ * the same list so a repeated mistake can become a prompt or memory rule.
+ *
  * Deliberately minimal: no fuzzy search, no per-model configs — just the list,
  * the checkboxes, two search targets (tool name / plugin name), a detail panel,
  * the scopes above, and a usage column whose sort key cycles with "o".
@@ -44,6 +50,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { matchesKey, truncateToWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { Type } from "typebox";
 import {
 	CONFIG_FILE,
 	DATA_DIR,
@@ -54,11 +61,19 @@ import {
 	migrateLegacyConfig,
 	readMergedUsage,
 } from "./tool-manager-usage.js";
-import type {
-	ExtensionAPI,
-	ExtensionCommandContext,
-	ExtensionContext,
-	Theme,
+import {
+	clearErrors,
+	createErrorRecorder,
+	extractErrorText,
+	formatErrorTable,
+	readErrorRows,
+} from "./tool-manager-errors.js";
+import {
+	defineTool,
+	type ExtensionAPI,
+	type ExtensionCommandContext,
+	type ExtensionContext,
+	type Theme,
 } from "@earendil-works/pi-coding-agent";
 
 const CUSTOM_TYPE = "tool-manager-config";
@@ -726,6 +741,58 @@ export class ToolManagerPicker {
 	}
 }
 
+/**
+ * Model-facing view of the failure file: the same ranking `/tools usage errors`
+ * prints, so a repeated mistake can become an AGENTS.md or memory rule.
+ */
+const failureReportTool = defineTool({
+	name: "tool_failure_report",
+	label: "Tool Failure Report",
+	description:
+		"Ranked recurring tool-call failures recorded on this machine: error signature, " +
+		"tool, count, first/last seen and a sample message. Call it before turning a " +
+		"repeated tool mistake into an AGENTS.md or memory rule.",
+	parameters: Type.Object({
+		limit: Type.Optional(
+			Type.Number({
+				description: "Max signatures to return (default 20, max 100)",
+				minimum: 1,
+				maximum: 100,
+			}),
+		),
+		tool: Type.Optional(
+			Type.String({ description: "Only failures of this exact tool name" }),
+		),
+	}),
+	promptSnippet:
+		"tool_failure_report: recurring tool-failure signatures with counts, samples and last-seen dates",
+	promptGuidelines: [
+		"When the user wants to stop repeated tool misuse, call `tool_failure_report` first; propose AGENTS.md or memory changes from the signatures it shows and apply them only after the user confirms.",
+	],
+	async execute(_toolCallId, params) {
+		const rows = readErrorRows();
+		const filtered = params.tool ? rows.filter((row) => row.tool === params.tool) : rows;
+		const limit = params.limit ?? 20;
+		return {
+			content: [
+				{ type: "text" as const, text: formatErrorTable(filtered, limit).join("\n") },
+			],
+			details: {
+				signatures: filtered.length,
+				failures: filtered.reduce((sum, row) => sum + row.count, 0),
+				rows: filtered.slice(0, limit).map((row) => ({
+					tool: row.tool,
+					signature: row.sig,
+					count: row.count,
+					firstSeen: row.firstSeen ?? null,
+					lastSeen: row.lastSeen ?? null,
+					sample: row.sample,
+				})),
+			},
+		};
+	},
+});
+
 export default function toolManager(pi: ExtensionAPI) {
 	// Enforcement only runs in interactive TUI sessions; RPC/print stay untouched.
 	let tuiActive = false;
@@ -737,14 +804,22 @@ export default function toolManager(pi: ExtensionAPI) {
 	// decision handler to stop one stale warmer cycle.
 	let warmStale = false;
 
-	// Usage accounting runs in every mode. A call blocked by the selection never
-	// executes, so it carries no durationMs and is skipped here on purpose.
+	// Usage and failure accounting run in every mode. A call blocked by the
+	// selection never executes, so it carries no durationMs and is skipped here.
 	const usageRecorder = createUsageRecorder();
+	const errorRecorder = createErrorRecorder();
 	pi.on("tool_execution_end", (event) => {
 		if (typeof event.durationMs !== "number") return;
 		usageRecorder.record(event.toolName, event.isError === true);
+		if (event.isError === true) {
+			errorRecorder.record(event.toolName, extractErrorText(event.result));
+		}
 	});
-	pi.on("turn_end", () => usageRecorder.flush());
+	pi.on("turn_end", () => {
+		usageRecorder.flush();
+		errorRecorder.flush();
+	});
+	pi.registerTool(failureReportTool);
 
 	const effectiveDisabled = (): Set<string> | undefined => sessionDisabled ?? globalDisabled;
 
@@ -853,6 +928,7 @@ export default function toolManager(pi: ExtensionAPI) {
 
 	pi.on("session_shutdown", async () => {
 		usageRecorder.flush();
+		errorRecorder.flush();
 		tuiActive = false;
 		runtimeBaseline = undefined;
 		sessionDisabled = undefined;
@@ -879,28 +955,43 @@ export default function toolManager(pi: ExtensionAPI) {
 		enforce(ctx);
 		warmStale = true;
 	};
-	/** `/tools usage` — merged table; `/tools usage clear [all]` — delete files. */
+	/**
+	 * `/tools usage` — merged usage table; `/tools usage errors` — recurring
+	 * failure signatures; `/tools usage clear [all]` — delete usage and failure
+	 * files, this device or every device.
+	 */
 	const handleUsage = (ctx: ExtensionCommandContext, rest: string): void => {
 		if (rest === "clear" || rest === "clear all") {
 			const all = rest === "clear all";
-			const removed = clearUsage(deviceName(), DATA_DIR, all);
+			const removedUsage = clearUsage(deviceName(), DATA_DIR, all);
+			const removedErrors = clearErrors(deviceName(), DATA_DIR, all);
+			const parts: string[] = [];
+			if (removedUsage > 0) parts.push(`${removedUsage} 个用量文件`);
+			if (removedErrors > 0) parts.push(`${removedErrors} 个失败记录文件`);
 			ctx.ui.notify(
-				removed > 0
-					? `已删除 ${removed} 个用量文件（${all ? "全部设备" : "本设备"}）`
-					: "没有可删除的用量文件",
+				parts.length > 0
+					? `已删除${all ? "全部设备" : "本设备"}的 ${parts.join("、")}`
+					: "没有可删除的统计文件",
 				"info",
 			);
 			return;
 		}
+		if (rest === "errors") {
+			ctx.ui.notify(formatErrorTable(readErrorRows()).join("\n"), "info");
+			return;
+		}
 		if (rest) {
-			ctx.ui.notify(`未知参数 "${rest}"。用法：/tools usage [clear [all]]`, "warning");
+			ctx.ui.notify(
+				`未知参数 "${rest}"。用法：/tools usage [errors | clear [all]]`,
+				"warning",
+			);
 			return;
 		}
 		ctx.ui.notify(formatUsageTable(readMergedUsage()).join("\n"), "info");
 	};
 
 	pi.registerCommand("tools", {
-		description: "Interactively enable/disable tools (/tools, /tools clear [global], /tools usage)",
+		description: "Interactively enable/disable tools (/tools, /tools clear [global], /tools usage, /tools usage errors)",
 		getArgumentCompletions: (argumentPrefix: string) => {
 			const p = argumentPrefix.trim().toLowerCase();
 			const items = [
@@ -920,14 +1011,19 @@ export default function toolManager(pi: ExtensionAPI) {
 					description: "Show merged tool usage across devices",
 				},
 				{
+					value: "usage errors",
+					label: "usage errors",
+					description: "Show recurring tool failure signatures",
+				},
+				{
 					value: "usage clear",
 					label: "usage clear",
-					description: "Delete this device's usage file",
+					description: "Delete this device's usage and failure files",
 				},
 				{
 					value: "usage clear all",
 					label: "usage clear all",
-					description: "Delete every device's usage file",
+					description: "Delete every device's usage and failure files",
 				},
 			];
 			const filtered = items.filter((item) => item.value.startsWith(p));
@@ -943,7 +1039,7 @@ export default function toolManager(pi: ExtensionAPI) {
 			const isClear = trimmed === "clear" || isClearGlobal;
 			if (trimmed && !isClear) {
 				ctx.ui.notify(
-					`Unknown argument "${trimmed}". Usage: /tools [clear [global] | usage [clear [all]]]`,
+					`Unknown argument "${trimmed}". Usage: /tools [clear [global] | usage [errors | clear [all]]]`,
 					"warning",
 				);
 				return;

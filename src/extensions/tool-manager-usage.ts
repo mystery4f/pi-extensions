@@ -94,16 +94,16 @@ export function listUsageFiles(dir = DATA_DIR): string[] {
 	}
 }
 
-/** Parse JSONL text, dropping blank and malformed lines. */
-export function parseUsageLines(text: string): UsageLine[] {
-	const out: UsageLine[] = [];
+/** Parse JSONL text into objects, dropping blank, malformed and non-object lines. */
+export function parseJsonLines(text: string): Record<string, unknown>[] {
+	const out: Record<string, unknown>[] = [];
 	for (const line of text.split(/\r?\n/)) {
 		const trimmed = line.trim();
 		if (!trimmed) continue;
 		try {
 			const parsed = JSON.parse(trimmed) as unknown;
 			if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-				out.push(parsed as UsageLine);
+				out.push(parsed as Record<string, unknown>);
 			}
 		} catch {
 			// A truncated tail line from a killed process is expected: skip it.
@@ -112,7 +112,14 @@ export function parseUsageLines(text: string): UsageLine[] {
 	return out;
 }
 
-function toCount(value: unknown): number {
+/** Parse JSONL text, dropping blank and malformed lines. */
+export function parseUsageLines(text: string): UsageLine[] {
+	// SAFETY: parseJsonLines keeps only JSON objects, and every UsageLine field is
+	// optional and re-validated by the fold.
+	return parseJsonLines(text) as unknown as UsageLine[];
+}
+
+export function toCount(value: unknown): number {
 	return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
 }
 
@@ -264,16 +271,16 @@ export function displayWidth(text: string): number {
 	return width;
 }
 
-function padRight(text: string, width: number): string {
+export function padRight(text: string, width: number): string {
 	return text + " ".repeat(Math.max(0, width - displayWidth(text)));
 }
 
-function padLeft(text: string, width: number): string {
+export function padLeft(text: string, width: number): string {
 	return " ".repeat(Math.max(0, width - displayWidth(text))) + text;
 }
 
 /** `YYYY-MM-DD` of an ISO timestamp, or `-` when unusable. */
-function shortDate(ts: string | undefined): string {
+export function shortDate(ts: string | undefined): string {
 	if (!ts) return "-";
 	const date = ts.slice(0, 10);
 	return /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : "-";

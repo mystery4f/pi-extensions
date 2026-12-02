@@ -317,8 +317,18 @@ if (provider === "your-provider") {
 - 配置文件也在同目录：`~/.pi/agent/tool-manager/tool-manager.json`（老位置 `~/.pi/agent/tool-manager.json` 会在会话启动时一次性迁移并删除）
 - 设计取舍：一行一个聚合增量（而非一次调用一行）避免文件无限膨胀；一台设备一个文件，多设备同步时不会互相覆盖。
 
+**失败统计**：失败的调用另外记一份，写入同目录的 `errors-<设备名>.jsonl`，一行一个问题签名：
+
+`{"v":1,"ts":"...","device":"...","tool":"bash","sig":"ENOENT: open '<path>'","sample":"ENOENT: open 'C:\\a.txt'","count":2}`
+
+- `sig` 是归一化后的首行：去 ANSI、取第一个非空行，路径 → `<path>`、URL → `<url>`、UUID → `<uuid>`、`0x` → `<hex>`、**4 位以上数字** → `<n>`（`exit code 127` 这类退出码保留），空白折叠，最长 160 字符
+- `sample` 保留未归一化的首行（最多 300 字符），用来认出同一签名背后的真实报错
+- 只记录失败调用的**错误文本**，不记录调用参数（隐私与体积）
+- 读取时同样合并全部 `errors-*.jsonl`，按 `tool + sig` 求和；`count` 是累计次数，`lastSeen` 取最新一次，`sample` 跟着最新那次更新
+- 给模型提供工具 `tool_failure_report`（可传 `tool` 精确过滤、`limit` 控制条数），提示词要求它先拉失败签名、再提议改 `AGENTS.md` 或 memory，**改动必须经用户确认**
+
 **命令**：
-二级参数支持自动补全：输入 `/tools` 后按空格，编辑器会提示 `clear` / `clear global` / `usage` / `usage clear` / `usage clear all` 供选择。
+二级参数支持自动补全：输入 `/tools` 后按空格，编辑器会提示 `clear` / `clear global` / `usage` / `usage errors` / `usage clear` / `usage clear all` 供选择。
 
 | 命令 | 作用 |
 |---|---|
@@ -326,8 +336,9 @@ if (provider === "your-provider") {
 | `/tools clear` | 清除会话选择（回退到全局/运行时默认） |
 | `/tools clear global` | 清除全局选择（删除配置文件） |
 | `/tools usage` | 打印跨设备合并的使用次数表（按次数降序，最多 30 个工具 + 合计） |
-| `/tools usage clear` | 删除**本设备**的用量文件 |
-| `/tools usage clear all` | 删除**全部设备**的用量文件 |
+| `/tools usage errors` | 打印跨设备合并的失败表（按次数降序，最多 20 类，带最后发生时间与首行样本） |
+| `/tools usage clear` | 删除**本设备**的用量与失败文件 |
+| `/tools usage clear all` | 删除**全部设备**的用量与失败文件 |
 
 **按键**（底栏只显示 `↑/↓`、`空格`、`Ctrl+S`、`Esc` 四个核心键，其余全部收进 `?` 键位面板——窄屏也不会把提示切成半句话）：`↑/↓` 移动 · `Ctrl+Home/Ctrl+End` 跳到首 / 尾行 · `PgUp/PgDn` 上下翻一屏 · `空格` 切换 · `a` 切换当前显示的行 · `/` 按工具名搜索、`p` 按插件名搜索（输入即过滤，`Tab` 互换搜索目标，`退格` 删除，`Esc` 退出搜索） · `d` 切换详情面板（完整描述 + 参数名/类型/必填/说明；面板高度固定，超长内容截断并给出 `+N more line(s)` 提示；与 `?` 键位面板互斥，打开一个会关掉另一个） · `f` 切换视图（全部 → 已启用 → 已禁用，与搜索叠加生效） · `s` 切换作用域（搜索模式下无效，`s` 作为普通字符输入；两个作用域各自独立保存勾选草稿，互不串扰，切换时按各自状态刷新列表） · `o` 切换排序（工具名 → 次数降序 → 次数升序；默认按工具名） · `Ctrl+S` 保存到当前显示的作用域（保存后列表不关闭，可继续调整，并提示保存成功） · `?` 打开/关闭完整键位面板（按 navigate / select / find / view / apply 分组、动作列对齐，宽度 ≥ 76 时排成两列，窄屏单列堆叠；`Esc` 先关面板，再关列表） · `Alt+Q` 与 `Esc` 等价的分层退出：先退搜索 / 关键位面板，到顶层才关闭列表（不保存）。不受大小写状态影响；`Ctrl+Q` 会被开启流控的 Linux 终端截走，`Q`/`q` 依赖大小写状态，均不采用 · `Esc` 关闭列表
 
