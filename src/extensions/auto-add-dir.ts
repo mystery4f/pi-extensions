@@ -324,6 +324,29 @@ function buildReminder(dirs: ResolvedRule[]): string {
 	);
 }
 
+// ── session 状态（appendEntry，按 session 文件记账） ──
+
+export const STATE_CUSTOM_TYPE = "auto-add-dir:state";
+
+interface SessionState {
+	dirs: string[];
+}
+
+/** 最后一条 `auto-add-dir:state` 生效；畸形数据按空处理。 */
+export function readHandledDirs(
+	entries: ReadonlyArray<{ type?: string; customType?: string; data?: unknown }>,
+): Set<string> {
+	let dirs: string[] = [];
+	for (const entry of entries) {
+		if (entry.type !== "custom" || entry.customType !== STATE_CUSTOM_TYPE) continue;
+		const data = entry.data as SessionState | undefined;
+		if (Array.isArray(data?.dirs)) {
+			dirs = data.dirs.filter((dir): dir is string => typeof dir === "string");
+		}
+	}
+	return new Set(dirs.map((dir) => path.resolve(dir)));
+}
+
 // ═══════════════════════════════════════════════════════════════
 // Layer 3 事件 — session_start / input 接线
 // ═══════════════════════════════════════════════════════════════
@@ -332,26 +355,37 @@ export default function autoAddDirExtension(pi: ExtensionAPI) {
 	log(`=== extension loading === EXT_DIR=${EXT_DIR}`);
 	let config = loadConfig();
 	/** 已发现目录（dir → rule），本 session 内每目录只提醒一次 */
-	const discoveredDirs = new Map<string, ResolvedRule>();
-	/** 已发现但提醒尚未随用户消息投递的目录 */
-	const pendingReminder = new Set<string>();
+	/** 已处理目录（提醒已写入会话，或 add_directory 成功）：本 session 文件内不再提醒 */
+	const handledDirs = new Set<string>();
+	/** 已发现但提醒尚未发送的目录（resolved dir → rule） */
+	const pendingReminder = new Map<string, ResolvedRule>();
 
 	/** 会话工作目录，session_start 时记录；用于跳过「cwd 即目标目录」的误提醒 */
 	let sessionCwd = "";
 
-	/** 登记一个已发现目录；返回 false 表示已登记过、目录不存在或即当前 cwd */
+	/** 从当前 branch 重建已处理集合；branch 就是「本 session 上下文已有什么」的定义。 */
+	function reconstructHandled(
+		branch: readonly { type?: string; customType?: string; data?: unknown }[],
+	) {
+		handledDirs.clear();
+		for (const dir of readHandledDirs(branch)) handledDirs.add(dir);
+	}
+
+	/** 已处理集合的持久化快照；读取时最后一条生效。 */
+	function persistState() {
+		pi.appendEntry(STATE_CUSTOM_TYPE, { dirs: [...handledDirs].sort() } satisfies SessionState);
+	}
+
+	/** 登记一个待提醒目录；返回 false 表示已处理、已排队、目录不存在或即当前 cwd */
 	function discoverRule(rule: ResolvedRule): boolean {
-		if (discoveredDirs.has(rule.dir) || !fs.existsSync(rule.dir)) return false;
+		const key = path.resolve(rule.dir);
+		if (handledDirs.has(key) || pendingReminder.has(key) || !fs.existsSync(rule.dir)) return false;
 		// cwd 已由 pi 原生加载上下文，add_directory 纯多余 → 跳过
-		if (
-			sessionCwd &&
-			path.resolve(rule.dir).toLowerCase() === path.resolve(sessionCwd).toLowerCase()
-		) {
+		if (sessionCwd && key.toLowerCase() === path.resolve(sessionCwd).toLowerCase()) {
 			log(`discover: skip "${rule.dir}" — already the session cwd`);
 			return false;
 		}
-		discoveredDirs.set(rule.dir, rule);
-		pendingReminder.add(rule.dir);
+		pendingReminder.set(key, rule);
 		log(`discover: "${rule.description}" → ${rule.dir}`);
 		return true;
 	}
@@ -364,7 +398,9 @@ export default function autoAddDirExtension(pi: ExtensionAPI) {
 	}
 
 	pi.on("session_start", async (_event, ctx) => {
-		discoveredDirs.clear();
+		// branch 是「本 session 文件已有什么」的唯一来源：startup/reload/resume 恢复，
+		// new 的空 branch 自然为空，fork 的复制 branch 原样带过来（见 ADR 0005）。
+		reconstructHandled(ctx.sessionManager.getBranch());
 		pendingReminder.clear();
 		sessionCwd = ctx.cwd;
 		config = loadConfig(ctx.cwd);
@@ -375,6 +411,13 @@ export default function autoAddDirExtension(pi: ExtensionAPI) {
 			`[auto-add-dir] ${config.rules.length} rule(s) (${uncond} unconditional, ${config.rules.length - uncond} keyword)`,
 			"info",
 		);
+	});
+
+	pi.on("session_tree", async (_event, ctx) => {
+		// /tree 换了 branch：提醒已不在 branch 上（上下文里没有）就重新排队。
+		reconstructHandled(ctx.sessionManager.getBranch());
+		pendingReminder.clear();
+		discoverUnconditional();
 	});
 
 	pi.on("input", async (event, _ctx) => {
@@ -388,10 +431,7 @@ export default function autoAddDirExtension(pi: ExtensionAPI) {
 
 		if (pendingReminder.size === 0) return { action: "continue" };
 
-		const dirs = [...pendingReminder]
-			.map((dir) => discoveredDirs.get(dir))
-			.filter((r): r is ResolvedRule => !!r);
-		pendingReminder.clear();
+		const dirs = [...pendingReminder.values()];
 		log(`input: reminder for ${dirs.length} dir(s) via sendMessage(nextTurn)`);
 		pi.sendMessage(
 			{
@@ -401,7 +441,23 @@ export default function autoAddDirExtension(pi: ExtensionAPI) {
 			},
 			{ deliverAs: "nextTurn" },
 		);
+		// sendMessage 立刻把提醒写入 session 文件，这些目录此刻已算「已处理」。
+		for (const key of pendingReminder.keys()) handledDirs.add(key);
+		pendingReminder.clear();
+		persistState();
 		return { action: "continue" };
+	});
+
+	// add_directory 成功也记为已处理：手动添加、没走关键词提醒的情形。
+	pi.on("tool_result", async (event, _ctx) => {
+		if (event.toolName !== "add_directory" || event.isError) return;
+		const directory = (event.details as { directory?: unknown } | undefined)?.directory;
+		if (typeof directory !== "string" || directory === "") return;
+		const key = path.resolve(directory);
+		if (handledDirs.has(key)) return;
+		handledDirs.add(key);
+		persistState();
+		log(`tool_result: add_directory settled "${directory}"`);
 	});
 
 	// 提醒消息渲染器：跳过默认 [customType] 标签 + 底色盒子，对齐 llm-wiki notices 单行样式
@@ -585,8 +641,9 @@ export default function autoAddDirExtension(pi: ExtensionAPI) {
 				const sp =
 					rule.origin === "project" ? path.join(ctx.cwd, ".pi", "settings.json") : SETTINGS_PATH;
 				removeRuleFromSettings(sp, rule.dirSource);
-				discoveredDirs.delete(rule.dir);
-				pendingReminder.delete(rule.dir);
+				handledDirs.delete(path.resolve(rule.dir));
+				pendingReminder.delete(path.resolve(rule.dir));
+				persistState();
 				config = loadConfig(ctx.cwd);
 				ctx.ui.notify(`[auto-add-dir] ✅ 已删除（剩余 ${config.rules.length} 条）`, "info");
 				return;
@@ -648,7 +705,7 @@ export default function autoAddDirExtension(pi: ExtensionAPI) {
 
 	function cmdReload(ctx: ExtensionCommandContext) {
 		config = loadConfig(ctx.cwd);
-		discoveredDirs.clear();
+		// 只重载配置；已处理集合属于本 session 文件，不清（ADR 0005）。
 		pendingReminder.clear();
 		discoverUnconditional();
 		const uncond = config.rules.filter((r) => r.keywords.length === 0).length;
