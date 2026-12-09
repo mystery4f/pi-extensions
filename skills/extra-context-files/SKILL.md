@@ -42,7 +42,7 @@ hosts: [desktop-3ubepm3, mcr-arch]
 - `hosts` — load only on these machines. Compared after the same normalization `deviceName()` applies (lowercase, unsafe characters become `-`); `PI_DEVICE_NAME` wins over the OS name. Omitted means every machine; **required** under `host/`.
 - `project: true` is retired and ignored — the `project/` subdirectory carries that gate now.
 - Unsupported syntax: block lists, nested maps, multi-line values. A value must be a one-line `[a, b]` list. Unknown keys are ignored, so other tools may keep their own keys here.
-- Frontmatter is stripped before injection. The body is what the model sees, under a `# context/<relative path>` heading.
+- Frontmatter is stripped before injection. The whole set is appended as one block between `//region ~/.pi/agent/context` and `//endregion`; each file inside is a `# <relative path>` section — `# host/kf.md`, `# project/java.md`, `# always/<name>.md`.
 - A malformed file — `hosts: pc` without brackets, or a `host/` file with no `hosts` — is skipped whole and shows up in `/extra-files` as a warning. It never blocks startup and is never guessed.
 
 ## Gate a file to a project

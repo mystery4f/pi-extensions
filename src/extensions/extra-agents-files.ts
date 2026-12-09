@@ -36,7 +36,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 
-import { isScannableName, parseContextFile, selectContextFiles, type ContextFileEntry } from "./context-files.js";
+import { composeContextBlock, isScannableName, parseContextFile, selectContextFiles, type ContextFileEntry } from "./context-files.js";
 import { isJsonObject, readSettings, type JsonObject } from "./settings-store.js";
 import { deviceName } from "./tool-manager-usage.js";
 
@@ -45,8 +45,8 @@ const SETTINGS_PATH = path.join(AGENT_DIR, "settings.json");
 const DEFAULT_CONTEXT_DIR = "context";
 
 interface ExtraFile {
-	/** 相对 `~/.pi/agent` 的路径，作为注入段的标题。 */
-	displayPath: string;
+	/** 相对 `context/` 的路径，如 `host/kf.md`；注入时的段标题，`/extra-files` 列表再加上目录名。 */
+	relativePath: string;
 	content: string;
 }
 
@@ -63,7 +63,13 @@ function extraContext(raw: JsonObject | null): JsonObject | null {
 	return isJsonObject(value) ? value : null;
 }
 
-/** 扫描目录：`settings.json` 的 `extraContext.dir`，相对 `~/.pi/agent`，支持 `~`。 */
+/** 目录的显示写法：在 home 下缩成 `~/…`，否则用绝对路径，反斜杠统一成 `/`。 */
+function contextLabel(dir: string): string {
+	const slash = (value: string) => value.split(path.sep).join("/");
+	const home = slash(os.homedir());
+	const target = slash(dir);
+	return target === home || target.startsWith(`${home}/`) ? `~${target.slice(home.length)}` : target;
+}
 function contextDir(raw: JsonObject | null): string {
 	const value = extraContext(raw)?.dir;
 	const dir = typeof value === "string" && value.trim() !== "" ? value.trim() : DEFAULT_CONTEXT_DIR;
@@ -144,7 +150,7 @@ function collect(cwd: string): ContextSnapshot {
 
 	const selected = selectContextFiles(entries, deviceName(), projectLoad(cwd));
 	const files = selected.files.map((entry) => ({
-		displayPath: `${path.basename(dir)}/${entry.relativePath}`,
+		relativePath: entry.relativePath,
 		content: entry.body,
 	}));
 
@@ -165,8 +171,7 @@ export default function extraAgentsFilesExtension(pi: ExtensionAPI) {
 	pi.on("before_agent_start", async (event) => {
 		if (snapshot.files.length === 0) return;
 
-		const sections = snapshot.files.map((file) => `# ${file.displayPath}\n\n${file.content}`).join("\n");
-		return { systemPrompt: event.systemPrompt + `\n${sections}` };
+		return { systemPrompt: event.systemPrompt + `\n${composeContextBlock(snapshot.files, contextLabel(snapshot.dir))}` };
 	});
 
 	pi.registerCommand("extra-files", {
@@ -208,7 +213,8 @@ export default function extraAgentsFilesExtension(pi: ExtensionAPI) {
 			return;
 		}
 
-		const list = snapshot.files.map((file) => `  • ${file.displayPath}`).join("\n");
+		const prefix = path.basename(snapshot.dir);
+		const list = snapshot.files.map((file) => `  • ${prefix}/${file.relativePath}`).join("\n");
 		ctx.ui.notify(`[extra-files] 已加载 ${snapshot.files.length} 个:\n${list}\n${where}${ignored}${warnings}`, level);
 	}
 

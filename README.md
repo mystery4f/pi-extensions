@@ -204,7 +204,7 @@ hosts: [desktop-3ubepm3]
 - 读全局 `extraContext.dir` 得到目录，扫根目录 + `always/`、`project/`、`host/` 各一层，跳过隐藏文件、`.sync-conflict` 与 `~syncthing~`
 - 逐个解析 frontmatter：坏 frontmatter、`host/` 下缺 `hosts` 的文件跳过并记警告
 - 按 `hosts` 过滤；`project/` 下的文件还要被项目 `extraContext.load` 点中
-- 按「根 → project → host」分组、组内按文件名排序注入正文，frontmatter 已剥离
+- 按「根 → project → host」分组、组内按文件名排序注入正文，frontmatter 已剥离；整块以 `//region ~/.pi/agent/context` 起、`//endregion` 收，每个文件是 `# <相对 context/ 的路径>` 段（如 `# host/kf.md`）
 
 `/extra-files` 不写任何配置——增删改都是直接改 Markdown。设计与取舍见 [ADR 0006](docs/adr/0006-context-dir-frontmatter-metadata.md)。
 

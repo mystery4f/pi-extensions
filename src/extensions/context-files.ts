@@ -136,6 +136,12 @@ export function selectContextFiles(
 	return { files, warnings };
 }
 
+/** 拼成注入系统提示词的那一块：`//region <目录>` 起、`//endregion` 收；段标题是相对 `context/` 的路径。 */
+export function composeContextBlock(files: readonly { relativePath: string; content: string }[], label: string): string {
+	const sections = files.map((file) => `# ${file.relativePath}\n\n${file.content}`).join("\n");
+	return `//region ${label}\n${sections}\n//endregion`;
+}
+
 const RANK: Record<ContextGroup, number> = { always: 0, project: 1, host: 2 };
 
 function byPrecedence(a: ContextFileEntry, b: ContextFileEntry): number {

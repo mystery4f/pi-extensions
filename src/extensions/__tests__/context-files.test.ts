@@ -7,7 +7,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 
-import { groupOf, isScannableName, parseContextFile, selectContextFiles, stemOf, type ContextFileEntry } from "../context-files.ts";
+import { composeContextBlock, groupOf, isScannableName, parseContextFile, selectContextFiles, stemOf, type ContextFileEntry } from "../context-files.ts";
 
 const entry = (relativePath: string, extra: Partial<ContextFileEntry> = {}): ContextFileEntry => {
 	const segments = relativePath.split("/");
@@ -175,5 +175,18 @@ describe("selectContextFiles", () => {
 	test("flags a name nobody provides", () => {
 		const selection = selectContextFiles([entry("project/java.md")], "pc", ["java", "vetur"]);
 		assert.deepEqual(selection.warnings, ["项目点名「vetur」找不到文件"]);
+	});
+});
+
+describe("composeContextBlock", () => {
+	test("wraps every section between region markers; headings are relative to context/", () => {
+		const block = composeContextBlock(
+			[
+				{ relativePath: "host/kf.md", content: "KF" },
+				{ relativePath: "project/java.md", content: "Java" },
+			],
+			"~/.pi/agent/context",
+		);
+		assert.equal(block, "//region ~/.pi/agent/context\n# host/kf.md\n\nKF\n# project/java.md\n\nJava\n//endregion");
 	});
 });
