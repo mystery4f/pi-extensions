@@ -27,6 +27,7 @@
  * 命令：
  *   /extra-files            → 查看当前加载了什么（含警告）
  *   /extra-files show       → 同上
+ *   /extra-files context    → 把注入原文、来源表和警告写到 `<cwd>/.tmp/context.md`
  *   /extra-files add        → 在 context/ 生成一个带 frontmatter 骨架的空文件
  *   /extra-files reload     → 重新扫描
  */
@@ -36,7 +37,14 @@ import * as os from "node:os";
 import * as path from "node:path";
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 
-import { composeContextBlock, isScannableName, parseContextFile, selectContextFiles, type ContextFileEntry } from "./context-files.js";
+import {
+	composeContextBlock,
+	composeContextDump,
+	isScannableName,
+	parseContextFile,
+	selectContextFiles,
+	type ContextFileEntry,
+} from "./context-files.js";
 import { isJsonObject, readSettings, type JsonObject } from "./settings-store.js";
 import { deviceName } from "./tool-manager-usage.js";
 
@@ -48,6 +56,8 @@ interface ExtraFile {
 	/** 相对 `context/` 的路径，如 `host/kf.md`；注入时的段标题，`/extra-files` 列表再加上目录名。 */
 	relativePath: string;
 	content: string;
+	/** 命中的主机列表；null = 不按设备过滤。写进 `context` 转储的来源表。 */
+	hosts: string[] | null;
 }
 
 interface ContextSnapshot {
@@ -152,6 +162,7 @@ function collect(cwd: string): ContextSnapshot {
 	const files = selected.files.map((entry) => ({
 		relativePath: entry.relativePath,
 		content: entry.body,
+		hosts: entry.hosts,
 	}));
 
 	return { files, warnings: [...warnings, ...selected.warnings], ignoredDirs: layout.ignoredDirs, dir };
@@ -179,6 +190,7 @@ export default function extraAgentsFilesExtension(pi: ExtensionAPI) {
 		getArgumentCompletions: (prefix: string) => {
 			const subs = [
 				{ label: "show", desc: "查看已加载与警告" },
+				{ label: "context", desc: "把注入原文与来源写到 .tmp/context.md" },
 				{ label: "add", desc: "生成骨架文件" },
 				{ label: "reload", desc: "重新扫描" },
 			];
@@ -195,6 +207,10 @@ export default function extraAgentsFilesExtension(pi: ExtensionAPI) {
 			}
 			if (sub === "add") {
 				await cmdAdd(ctx);
+				return;
+			}
+			if (sub === "context") {
+				cmdContext(ctx);
 				return;
 			}
 			cmdShow(ctx);
@@ -216,6 +232,34 @@ export default function extraAgentsFilesExtension(pi: ExtensionAPI) {
 		const prefix = path.basename(snapshot.dir);
 		const list = snapshot.files.map((file) => `  • ${prefix}/${file.relativePath}`).join("\n");
 		ctx.ui.notify(`[extra-files] 已加载 ${snapshot.files.length} 个:\n${list}\n${where}${ignored}${warnings}`, level);
+	}
+	/** 把当前注入原文与来源写到 `<cwd>/.tmp/context.md`，供人工对照调试。 */
+	function cmdContext(ctx: ExtensionCommandContext) {
+		if (snapshot.files.length === 0) {
+			ctx.ui.notify("[extra-files] 当前未加载任何文件，没有可写的内容", "warning");
+			return;
+		}
+
+		const target = path.join(ctx.cwd, ".tmp", "context.md");
+		const dump = composeContextDump({
+			files: snapshot.files,
+			dirLabel: contextLabel(snapshot.dir),
+			cwd: ctx.cwd.split(path.sep).join("/"),
+			device: deviceName(),
+			load: projectLoad(ctx.cwd),
+			warnings: snapshot.warnings,
+			generatedAt: new Date().toISOString(),
+		});
+
+		try {
+			fs.mkdirSync(path.dirname(target), { recursive: true });
+			fs.writeFileSync(target, dump, "utf-8");
+		} catch (error) {
+			ctx.ui.notify(`[extra-files] ❌ 写入失败：${String(error)}`, "error");
+			return;
+		}
+
+		ctx.ui.notify(`[extra-files] ✅ 已写入 ${target}（${snapshot.files.length} 个文件）`, "info");
 	}
 
 	async function cmdAdd(ctx: ExtensionCommandContext) {

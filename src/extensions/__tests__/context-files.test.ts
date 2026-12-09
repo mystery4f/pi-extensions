@@ -7,7 +7,16 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 
-import { composeContextBlock, groupOf, isScannableName, parseContextFile, selectContextFiles, stemOf, type ContextFileEntry } from "../context-files.ts";
+import {
+	composeContextBlock,
+	composeContextDump,
+	groupOf,
+	isScannableName,
+	parseContextFile,
+	selectContextFiles,
+	stemOf,
+	type ContextFileEntry,
+} from "../context-files.ts";
 
 const entry = (relativePath: string, extra: Partial<ContextFileEntry> = {}): ContextFileEntry => {
 	const segments = relativePath.split("/");
@@ -188,5 +197,40 @@ describe("composeContextBlock", () => {
 			"~/.pi/agent/context",
 		);
 		assert.equal(block, "//region ~/.pi/agent/context\n# host/kf.md\n\nKF\n# project/java.md\n\nJava\n//endregion");
+	});
+});
+
+describe("composeContextDump", () => {
+	test("starts with the injected block, then the source table and warnings", () => {
+		const dump = composeContextDump({
+			files: [
+				{ relativePath: "host/kf.md", content: "KF", hosts: ["desktop-3ubepm3"] },
+				{ relativePath: "project/java.md", content: "Java", hosts: null },
+			],
+			dirLabel: "~/.pi/agent/context",
+			cwd: "D:/code/p",
+			device: "desktop-3ubepm3",
+			load: ["java"],
+			warnings: [],
+			generatedAt: "2026-12-09T00:00:00.000Z",
+		});
+		assert.match(dump, /^# extra-files context\n\n生成时间: 2026-12-09T00:00:00.000Z\ncwd: D:\/code\/p\ndevice: desktop-3ubepm3\n/);
+		assert.match(dump, /\n点名表: \[java\]\n\n## 注入原文\n\n\/\/region ~\/.pi\/agent\/context\n# host\/kf\.md\n/);
+		assert.match(dump, /\| host\/kf\.md \| ~\/.pi\/agent\/context\/host\/kf\.md \| hosts: \[desktop-3ubepm3\] \|/);
+		assert.match(dump, /\| project\/java\.md \| ~\/.pi\/agent\/context\/project\/java\.md \| load: java \|/);
+		assert.match(dump, /\n## 警告\n\n无\n$/);
+	});
+
+	test("lists warnings one per line when there are any", () => {
+		const dump = composeContextDump({
+			files: [{ relativePath: "host/kf.md", content: "KF", hosts: ["pc"] }],
+			dirLabel: "~/.pi/agent/context",
+			cwd: "D:/code/p",
+			device: "pc",
+			load: [],
+			warnings: ["项目点名「vetur」找不到文件"],
+			generatedAt: "2026-12-09T00:00:00.000Z",
+		});
+		assert.match(dump, /\n## 警告\n\n- 项目点名「vetur」找不到文件\n$/);
 	});
 });

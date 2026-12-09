@@ -142,6 +142,53 @@ export function composeContextBlock(files: readonly { relativePath: string; cont
 	return `//region ${label}\n${sections}\n//endregion`;
 }
 
+export interface ContextDumpInput {
+	/** 与 `composeContextBlock` 同一批条目，顺序即注入顺序。 */
+	files: readonly { relativePath: string; content: string; hosts: string[] | null }[];
+	/** 目录的显示写法，如 `~/.pi/agent/context`。 */
+	dirLabel: string;
+	cwd: string;
+	device: string;
+	/** 项目点名表，原样列出。 */
+	load: readonly string[];
+	warnings: readonly string[];
+	/** ISO 时间戳。 */
+	generatedAt: string;
+}
+
+/** `/extra-files context` 的转储：注入原文在前，来源表与警告在后。 */
+export function composeContextDump(input: ContextDumpInput): string {
+	const lines: string[] = [
+		"# extra-files context",
+		"",
+		`生成时间: ${input.generatedAt}`,
+		`cwd: ${input.cwd}`,
+		`device: ${input.device}`,
+		`目录: ${input.dirLabel}`,
+		`点名表: ${input.load.length > 0 ? `[${input.load.join(", ")}]` : "空"}`,
+		"",
+		"## 注入原文",
+		"",
+		composeContextBlock(input.files, input.dirLabel),
+		"",
+		"## 文件来源",
+		"",
+		"| 段标题 | 来源 | 生效条件 |",
+		"|---|---|---|",
+	];
+
+	for (const file of input.files) {
+		const group = groupOf(file.relativePath) ?? "always";
+		const name = file.relativePath.split("/").pop() ?? file.relativePath;
+		const stem = stemOf(name);
+		const gate = file.hosts !== null ? `hosts: [${file.hosts.join(", ")}]` : group === "project" ? `load: ${stem}` : "总是加载";
+		lines.push(`| ${file.relativePath} | ${input.dirLabel}/${file.relativePath} | ${gate} |`);
+	}
+
+	lines.push("", "## 警告", "", input.warnings.length > 0 ? input.warnings.map((line) => `- ${line}`).join("\n") : "无");
+	return `${lines.join("\n")}\n`;
+}
+
 const RANK: Record<ContextGroup, number> = { always: 0, project: 1, host: 2 };
 
 function byPrecedence(a: ContextFileEntry, b: ContextFileEntry): number {

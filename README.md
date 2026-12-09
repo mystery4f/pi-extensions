@@ -149,7 +149,7 @@ if (provider === "your-provider") {
 - 🗂️ **按项目注入** — 项目 `.pi/settings.json` 的 `extraContext.load` 点名 `project/` 下的文件名，点名了却不存在的会报出来
 - 🧹 **冲突副本免疫** — Syncthing 冲突副本（`.sync-conflict`）与临时文件（`~syncthing~`）永不注入
 - 🔄 **按需重载** — 会话启动时扫描一次；改完内容用 `/extra-files reload`，不必重启
-- ⌨️ **只读命令** — `/extra-files` 查看加载结果与警告，`add` 生成骨架，`reload` 重扫
+- ⌨️ **命令** — `/extra-files` 查看加载结果与警告，`context` 把注入原文写到 `.tmp/context.md`，`add` 生成骨架，`reload` 重扫
 
 **目录与文件格式**（`~/.pi/agent/context/`，文件名自由）：
 

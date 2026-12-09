@@ -72,6 +72,7 @@ Project `.pi/settings.json`:
 
 - `/extra-files` (or `/extra-files show`) lists what is loaded, the directory in use, ignored subdirectories and every warning.
 - Scanning happens once at `session_start`; after editing a file run `/extra-files reload`. A running session keeps the snapshot it started with.
-- File not loaded — check in this order: is it `.md` and not a conflict copy, is it in one of `always/`, `project/`, `host/`, does its frontmatter parse, for `host/` does `hosts` match this machine, and for `project/` does the project's `extraContext.load` name it as `project/<stem>`.
+- File not loaded — check in this order: is it `.md` and not a conflict copy, is it in one of `always/`, `project/`, `host/`, does its frontmatter parse, for `host/` does `hosts` match this machine, and for `project/` does the project's `extraContext.load` name its stem.
+- `/extra-files context` writes `<cwd>/.tmp/context.md`: the exact injected block first, then a source table (section heading, file path, which gate let it in) and every warning. Use it when `/extra-files` shows a file but you want to see what the model actually reads.
 - Nothing loads at all — check `extraContext.dir` in `~/.pi/agent/settings.json`; a wrong value points the scan at a directory that does not exist, which `/extra-files` reports.
 - Two machines share `~/.pi` through Syncthing. Never write machine-specific data into `settings.json`; put it in `hosts` inside `host/`. Conflict copies are ignored by the scanner, so delete them instead of editing them.
