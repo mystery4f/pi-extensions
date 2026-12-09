@@ -139,24 +139,29 @@ if (provider === "your-provider") {
 
 ### extra-agents-files
 
-把额外的 Markdown 文件注入 system prompt。文件放一个目录里，加载条件写在文件自己的 frontmatter 里——没有需要维护的清单。
+把额外的 Markdown 文件注入 system prompt。文件按「生效条件」放进三个子目录之一，没有需要维护的清单。
 
 **特性**：
 
-- 📁 **目录即登记** — `~/.pi/agent/context/*.md` 全部扫描，平铺不递归；加文件不用改任何配置
-- 🏷️ **文件自述** — frontmatter 的 `hosts` 限定机器，`project: true` 限定项目；都没写 = 放进目录就加载
+- 📁 **目录即门** — `context/always/` 任何设备任何项目都加载，`context/project/` 只在项目点名时加载，`context/host/` 只在指定设备加载；放哪个夹子就是哪种条件
+- 🏷️ **文件自述** — `host/` 下的文件用 frontmatter 的 `hosts` 列出设备名（必填，缺了整文件跳过并在 `/extra-files` 报警）
 - 🖥️ **按主机注入** — 同一份目录经 Syncthing 同步到多台机器，各机器只加载 `hosts` 命中自己的文件
-- 🗂️ **按项目注入** — 项目 `.pi/settings.json` 的 `extraContext.load` 点名文件名，点名了却不存在的会报出来
+- 🗂️ **按项目注入** — 项目 `.pi/settings.json` 的 `extraContext.load` 点名 `project/<名字>`，点名了却不存在的会报出来
 - 🧹 **冲突副本免疫** — Syncthing 冲突副本（`.sync-conflict`）与临时文件（`~syncthing~`）永不注入
 - 🔄 **按需重载** — 会话启动时扫描一次；改完内容用 `/extra-files reload`，不必重启
 - ⌨️ **只读命令** — `/extra-files` 查看加载结果与警告，`add` 生成骨架，`reload` 重扫
 
-**文件格式**（`~/.pi/agent/context/<名字>.md`，名字自由）：
+**目录与文件格式**（`~/.pi/agent/context/`，文件名自由）：
+
+| 位置 | 生效条件 |
+|---|---|
+| `always/<名字>.md` | 任何设备、任何项目都加载 |
+| `project/<名字>.md` | 只在项目点名时加载 |
+| `host/<名字>.md` | 只在这些设备加载，frontmatter 的 `hosts` 必填 |
 
 ```markdown
 ---
 hosts: [desktop-3ubepm3]
-project: true
 ---
 
 正文才是注入的内容，frontmatter 不注入。
@@ -164,11 +169,11 @@ project: true
 
 | 字段 | 说明 |
 |---|---|
-| `hosts` | 只在这些设备加载；与 `deviceName()` 同口径比较（小写、非 `[a-z0-9._-]` 折成 `-`，`PI_DEVICE_NAME` 优先）；缺省 = 任何设备 |
-| `project` | `true` = 只在项目点名时加载；缺省 = 总是加载（仍受 `hosts` 约束） |
-| 缺失 | 没写 frontmatter = 放进目录就加载 |
-| 未知键 | 忽略，其它工具可以往 frontmatter 里写自己的键 |
-| 写坏 | `hosts` 不是 `[a, b]` 列表、`project` 不是 `true`/`false` → 整文件跳过并进 `/extra-files` 警告 |
+| `hosts` | 只在这些设备加载；与 `deviceName()` 同口径比较（小写、非 `[a-z0-9._-]` 折成 `-`，`PI_DEVICE_NAME` 优先）；缺省 = 任何设备，`host/` 下必填 |
+| 未知键 | 忽略，其它工具可以往 frontmatter 里写自己的键（`project: true` 是已退役的旧键，写了也不再生效） |
+| 写坏 | `hosts` 不是 `[a, b]` 列表、`host/` 的文件缺 `hosts` → 整文件跳过并进 `/extra-files` 警告 |
+
+根目录下散放的 `.md` 按「总是加载」处理，只为兼容旧布局；新文件一律进三个子目录，其它子目录不扫描（`/extra-files` 会列出来提示放错了）。
 
 **目录位置**（全局 `~/.pi/agent/settings.json`）：
 
@@ -187,19 +192,19 @@ project: true
 ```json
 {
   "extraContext": {
-    "load": ["java", "jb"]
+    "load": ["project/java", "project/jetbrains"]
   }
 }
 ```
 
-值是去掉 `.md` 的文件名（`java`，不是 `java.md`），大小写不敏感；点名了却没这个文件时进警告列表。两个门彼此独立：被点名的文件照样要过 `hosts`。
+值是相对 `context/` 的路径、不带 `.md`，只认 `project/` 前缀，大小写不敏感；写法不对或文件不存在都进警告列表。两个门彼此独立：被点名的文件照样要过 `hosts`。
 
 **加载逻辑**：
 
-- 读全局 `extraContext.dir` 得到目录，扫 `.md`，跳过隐藏文件、`.sync-conflict` 与 `~syncthing~`
-- 逐个解析 frontmatter：坏 frontmatter 跳过并记警告
-- 按 `hosts` 过滤，按项目 `extraContext.load` 过滤 `project: true` 的文件
-- 按文件名排序注入正文，frontmatter 已剥离
+- 读全局 `extraContext.dir` 得到目录，扫根目录 + `always/`、`project/`、`host/` 各一层，跳过隐藏文件、`.sync-conflict` 与 `~syncthing~`
+- 逐个解析 frontmatter：坏 frontmatter、`host/` 下缺 `hosts` 的文件跳过并记警告
+- 按 `hosts` 过滤；`project/` 下的文件还要被项目 `extraContext.load` 点中
+- 按「根 → project → host」分组、组内按文件名排序注入正文，frontmatter 已剥离
 
 `/extra-files` 不写任何配置——增删改都是直接改 Markdown。设计与取舍见 [ADR 0006](docs/adr/0006-context-dir-frontmatter-metadata.md)。
 

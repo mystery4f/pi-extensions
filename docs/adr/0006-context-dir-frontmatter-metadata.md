@@ -46,3 +46,14 @@
 - 十二个项目配置一次性改写：标签名映射为文件名（`Java → java`、`JB → jetbrains`），`files` 里的项目文件收进 `context/` 并加 `project: true`（`AGENTS-individual.md` → `context/individual.md`），项目根的重复副本删除；空配置的项目删掉 `extraContext` 键。原文件备份在 `%TEMP%/extracontext-migration/`。
 - 迁移后 `kf-erp-pdb`、`kf-erp-wms` 等项目的加载集合与改造前一致（`java` + `jetbrains`/`individual` + `kf`），`vscode` 仍无项目点名。
 - `isSafeCode` 及其测试删除，`host-rules.ts` 只剩设备名归一化与 `hosts` 匹配。
+
+## 修订 2026-12-09 — 目录即门
+
+首版把「总是/项目/主机」三档全压在 frontmatter 里，实施当天用户要求改成目录表达，`project: true` 退役：
+
+- **`context/<组>/<名字>.md`** 三个固定子目录决定门：`always/` 任何设备任何项目、`project/` 项目点名、`host/` 按 `hosts` 设备过滤。根目录散放的 `.md` 仍按 `always` 处理，仅为兼容旧布局；其它子目录不扫描，由 `/extra-files show` 列出提示放错。
+- **frontmatter 只剩 `hosts`**，且在 `host/` 下必填——缺了整文件跳过并警告；`project: true` 写了也被忽略。
+- **项目点名写成 `project/<名字>`**（相对 `context/`、不带 `.md`）：写错的点名与不存在的点名都进警告列表。
+- **注入顺序**改为「根 → `project/` → `host/`」，组内按文件名。`selectContextFiles` 的过滤逻辑不变：主机门优先，`project/` 文件还要被点名。
+- 实盘迁移：`kf.md`、`niri.md` → `host/`；`java.md`、`jetbrains.md`、`vscode.md`、`individual.md` → `project/` 并删掉文件内的 `project: true`；11 个项目配置的 `load` 值补上 `project/` 前缀。
+- 证据：`tsx --test src/extensions/__tests__/context-files.test.ts` 19 项通过；探针按真实目录跑 `kf-erp-pdb`（`individual` + `java` + `kf`）、`kf-erp-wms`（`java` + `jetbrains` + `kf`）、`oh-my-dota2`（只有 `kf`），零警告。

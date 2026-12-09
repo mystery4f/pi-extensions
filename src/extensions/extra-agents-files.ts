@@ -2,20 +2,27 @@
  * Extra Context Files Extension
  *
  * 上下文文件放 `~/.pi/agent/context/`（目录由全局 `settings.json` 的
- * `extraContext.dir` 指向，缺省 `context`），平铺不递归；只认 `.md`，
- * Syncthing 冲突副本（`.sync-conflict`）与临时文件（`~syncthing~`）跳过。
+ * `extraContext.dir` 指向，缺省 `context`）。目录决定门：
  *
- * 每个文件用 frontmatter 自述，正文才是注入的内容：
+ *   context/always/<名字>.md     任何设备、任何项目都加载
+ *   context/host/<名字>.md       只在这些设备加载，frontmatter 的 hosts 必填
+ *   context/project/<名字>.md    只在项目点名时加载（机器门仍可叠加）
+ *
+ * 只认 `.md`，Syncthing 冲突副本（`.sync-conflict`）与临时文件（`~syncthing~`）跳过；
+ * 根目录下的 `.md` 也按「任何设备、任何项目」加载（兼容旧布局），新文件一律进三个子目录；
+ * `always`、`project`、`host` 之外的子目录不扫描，在 `/extra-files show` 里列一行。
+ *
+ * frontmatter 只认 `hosts` 一个键，正文才是注入的内容：
  *
  *   ---
  *   hosts: [desktop-3ubepm3]   # 只在这些设备加载；缺省任何设备
- *   project: true              # 只在项目点名时加载；缺省总是加载
  *   ---
  *
- * 没写 frontmatter = 放进目录就加载。frontmatter 写坏 = 整文件跳过并进警告列表。
+ * 写坏 = 整文件跳过并进警告列表。
  *
- * 项目点名：项目 `.pi/settings.json` 写 `"extraContext": { "load": ["java", "jb"] }`，
- * 名字是不带 `.md` 的文件名；点名了却不存在的文件进警告列表。
+ * 项目点名：项目 `.pi/settings.json` 写 `"extraContext": { "load": ["project/java"] }`，
+ * 名字是相对 `context/` 的路径、不带 `.md`，只认 `project/` 下的文件；
+ * 点名了却不存在的文件进警告列表。
  *
  * 命令：
  *   /extra-files            → 查看当前加载了什么（含警告）
@@ -48,8 +55,9 @@ interface ContextSnapshot {
 	/** 坏 frontmatter、点名了却不存在的文件。 */
 	warnings: string[];
 	dir: string;
+	/** `project`、`host` 之外的子目录名，只用来提示放错位置。 */
+	ignoredDirs: string[];
 }
-
 function extraContext(raw: JsonObject | null): JsonObject | null {
 	const value = raw?.extraContext;
 	return isJsonObject(value) ? value : null;
@@ -70,24 +78,54 @@ function projectLoad(cwd: string): string[] {
 	return load.filter((name): name is string => typeof name === "string").map((name) => name.trim()).filter(Boolean);
 }
 
+const GROUP_DIRS = ["always", "project", "host"];
+
+interface ContextLayout {
+	names: string[];
+	ignoredDirs: string[];
+}
+
+/** 扫描 `context/`：根目录文件 + `always/`、`project/`、`host/` 各一层；其它子目录记进 ignoredDirs。 */
+function listContextFiles(dir: string): ContextLayout {
+	const names: string[] = [];
+	const ignoredDirs: string[] = [];
+
+	for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+		if (entry.isFile()) {
+			if (isScannableName(entry.name)) names.push(entry.name);
+			continue;
+		}
+
+		if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
+
+		if (!GROUP_DIRS.includes(entry.name)) {
+			ignoredDirs.push(entry.name);
+			continue;
+		}
+
+		for (const file of fs.readdirSync(path.join(dir, entry.name), { withFileTypes: true })) {
+			if (file.isFile() && isScannableName(file.name)) names.push(`${entry.name}/${file.name}`);
+		}
+	}
+
+	return { names, ignoredDirs };
+}
+
 function collect(cwd: string): ContextSnapshot {
 	const settings = readSettings(SETTINGS_PATH);
 	const dir = contextDir(settings);
 
-	let names: string[];
+	let layout: ContextLayout;
 	try {
-		names = fs
-			.readdirSync(dir, { withFileTypes: true })
-			.filter((entry) => entry.isFile())
-			.map((entry) => entry.name);
+		layout = listContextFiles(dir);
 	} catch {
-		return { files: [], warnings: [`上下文目录不存在：${dir}`], dir };
+		return { files: [], warnings: [`上下文目录不存在：${dir}`], ignoredDirs: [], dir };
 	}
 
 	const warnings: string[] = [];
 	const entries: ContextFileEntry[] = [];
 
-	for (const name of names.filter(isScannableName)) {
+	for (const name of layout.names) {
 		let raw: string;
 		try {
 			raw = fs.readFileSync(path.join(dir, name), "utf-8");
@@ -106,15 +144,15 @@ function collect(cwd: string): ContextSnapshot {
 
 	const selected = selectContextFiles(entries, deviceName(), projectLoad(cwd));
 	const files = selected.files.map((entry) => ({
-		displayPath: path.join(path.basename(dir), `${entry.stem}.md`).split(path.sep).join("/"),
+		displayPath: `${path.basename(dir)}/${entry.relativePath}`,
 		content: entry.body,
 	}));
 
-	return { files, warnings: [...warnings, ...selected.warnings], dir };
+	return { files, warnings: [...warnings, ...selected.warnings], ignoredDirs: layout.ignoredDirs, dir };
 }
 
 export default function extraAgentsFilesExtension(pi: ExtensionAPI) {
-	let snapshot: ContextSnapshot = { files: [], warnings: [], dir: "" };
+	let snapshot: ContextSnapshot = { files: [], warnings: [], ignoredDirs: [], dir: "" };
 
 	const reload = (cwd: string) => {
 		snapshot = collect(cwd);
@@ -162,14 +200,16 @@ export default function extraAgentsFilesExtension(pi: ExtensionAPI) {
 		const warnings = snapshot.warnings.length ? `\n⚠️ ${snapshot.warnings.join("\n⚠️ ")}` : "";
 		const level = snapshot.warnings.length ? "warning" : "info";
 		const where = `目录: ${snapshot.dir}`;
-
+		const ignored = snapshot.ignoredDirs.length
+			? `\n忽略的目录: ${snapshot.ignoredDirs.join(", ")}（只扫描 always/、project/、host/）`
+			: "";
 		if (snapshot.files.length === 0) {
-			ctx.ui.notify(`[extra-files] 当前未加载任何文件\n${where}${warnings}`, level);
+			ctx.ui.notify(`[extra-files] 当前未加载任何文件\n${where}${ignored}${warnings}`, level);
 			return;
 		}
 
 		const list = snapshot.files.map((file) => `  • ${file.displayPath}`).join("\n");
-		ctx.ui.notify(`[extra-files] 已加载 ${snapshot.files.length} 个:\n${list}\n${where}${warnings}`, level);
+		ctx.ui.notify(`[extra-files] 已加载 ${snapshot.files.length} 个:\n${list}\n${where}${ignored}${warnings}`, level);
 	}
 
 	async function cmdAdd(ctx: ExtensionCommandContext) {
@@ -186,27 +226,36 @@ export default function extraAgentsFilesExtension(pi: ExtensionAPI) {
 		}
 
 		const dir = contextDir(readSettings(SETTINGS_PATH));
-		const target = path.join(dir, `${name}.md`);
-		if (fs.existsSync(target)) {
-			ctx.ui.notify(`[extra-files] ❌ 文件已存在：${target}`, "error");
-			return;
-		}
-
-		const hosts = await ctx.ui.input("hosts（逗号分隔，留空=任何设备）", `当前设备: ${deviceName()}`);
-		const gate = await ctx.ui.select("加载条件", ["总是加载", "仅项目点名时加载（project: true）"]);
-		if (gate === undefined) {
+		const where = await ctx.ui.select("放在哪个目录", [
+			"always/（任何设备、任何项目）",
+			"project/（项目点名时加载）",
+			"host/（指定设备时加载）",
+		]);
+		if (where === undefined) {
 			ctx.ui.notify("[extra-files] 已取消", "info");
 			return;
 		}
 
-		const hostList = hosts?.split(/[,，]/).map((host) => host.trim()).filter(Boolean) ?? [];
-		const keys = [];
-		if (hostList.length > 0) keys.push(`hosts: [${hostList.join(", ")}]`);
-		if (gate.startsWith("仅项目")) keys.push("project: true");
-		const content = keys.length > 0 ? ["---", ...keys, "---", "", ""].join("\n") : "";
+		const groupDir = where.startsWith("always/") ? "always" : where.startsWith("project/") ? "project" : "host";
+		const fileDir = path.join(dir, groupDir);
+		const target = path.join(fileDir, `${name}.md`);
+		if (fs.existsSync(target)) {
+			ctx.ui.notify(`[extra-files] ❌ 文件已存在：${target}`, "error");
+			return;
+		}
+		let content = "";
+		if (groupDir === "host") {
+			const hosts = await ctx.ui.input("hosts（逗号分隔，必填）", `当前设备: ${deviceName()}`);
+			const hostList = hosts?.split(/[,，]/).map((host) => host.trim()).filter(Boolean) ?? [];
+			if (hostList.length === 0) {
+				ctx.ui.notify("[extra-files] ❌ host/ 下的文件必须写 hosts", "error");
+				return;
+			}
+			content = ["---", `hosts: [${hostList.join(", ")}]`, "---", "", ""].join("\n");
+		}
 
 		try {
-			fs.mkdirSync(dir, { recursive: true });
+			fs.mkdirSync(fileDir, { recursive: true });
 			fs.writeFileSync(target, content, "utf-8");
 		} catch (error) {
 			ctx.ui.notify(`[extra-files] ❌ 写入失败：${String(error)}`, "error");

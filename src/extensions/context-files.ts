@@ -1,11 +1,18 @@
 /**
  * 上下文文件（Context File）的纯逻辑：识别、解析、按门过滤、排序。
  *
- * 文件自述格式，只需要两个键，缺省即最宽松：
+ * 目录决定门：
+ *
+ *   context/always/<名字>.md     任何设备、任何项目都加载
+ *   context/host/<名字>.md       只在这些设备加载 —— frontmatter 的 hosts 必填
+ *   context/project/<名字>.md    只在项目点名时加载 —— 项目写 load: ["project/<名字>"]
+ *
+ * 根目录下散放的 `.md` 也按「总是加载」处理，只为兼容旧布局。
+ *
+ * frontmatter 只剩一个键：
  *
  *   ---
- *   hosts: [desktop-3ubepm3, mcr-arch]   # 只在这些设备加载
- *   project: true                       # 只在项目点名时加载
+ *   hosts: [desktop-3ubepm3, mcr-arch]
  *   ---
  *
  * 不做通用 YAML：只认 `key: value` 单行，值要么是 `[a, b]` 形式，要么是 true/false。
@@ -14,26 +21,30 @@
 
 import { matchesDevice } from "./host-rules.js";
 
+export type ContextGroup = "always" | "project" | "host";
+
 export interface ContextFileEntry {
-	/** 文件名去掉 `.md`，也是项目点名用的名字。 */
+	/** 相对 `context/` 的路径，例如 `project/java.md`。 */
+	relativePath: string;
+	/** 目录决定的门。 */
+	group: ContextGroup;
+	/** 文件名去掉 `.md`，也是项目点名里斜杠后半段。 */
 	stem: string;
 	/** 注入系统提示词的正文，frontmatter 已剥离。 */
 	body: string;
 	/** 只在这些设备加载；null = 任何设备。 */
 	hosts: string[] | null;
-	/** true = 只在项目点名时加载。 */
-	projectOnly: boolean;
 }
 
 export type ParseResult = { ok: true; entry: ContextFileEntry } | { ok: false; warning: string };
 
 export interface Selection {
 	files: ContextFileEntry[];
-	/** 点名了却不存在的文件。 */
+	/** 点名了却不存在的文件，或点名写法不对。 */
 	warnings: string[];
 }
 
-/** 扫描时跳过的名字：非 `.md`、隐藏文件、Syncthing 冲突副本与临时文件。 */
+/** 扫描时跳过的文件名：非 `.md`、隐藏文件、Syncthing 冲突副本与临时文件。 */
 export function isScannableName(name: string): boolean {
 	const lower = name.toLowerCase();
 	if (!lower.endsWith(".md")) return false;
@@ -48,11 +59,24 @@ export function stemOf(name: string): string {
 	return name.slice(0, name.length - ".md".length);
 }
 
-export function parseContextFile(name: string, raw: string): ParseResult {
+/** `project/java.md` → project；`always/kf.md` → always；`java.md` → always；其它目录 → null（不认识）。 */
+export function groupOf(relativePath: string): ContextGroup | null {
+	const segments = relativePath.split("/");
+	if (segments.length === 1) return "always";
+	if (segments.length !== 2) return null;
+	const head = segments[0].toLowerCase();
+	if (head === "always" || head === "project" || head === "host") return head;
+	return null;
+}
+
+export function parseContextFile(relativePath: string, raw: string): ParseResult {
+	const group = groupOf(relativePath);
+	if (group === null) return { ok: false, warning: `${relativePath}: 不认识的子目录（只认 always/、project/ 与 host/）` };
+
+	const name = relativePath.split("/").pop() ?? relativePath;
 	const stem = stemOf(name);
 	const front = splitFrontmatter(raw);
 	let hosts: string[] | null = null;
-	let projectOnly = false;
 
 	if (front) {
 		for (const line of front.raw.split("\n")) {
@@ -60,7 +84,7 @@ export function parseContextFile(name: string, raw: string): ParseResult {
 			if (trimmed === "" || trimmed.startsWith("#")) continue;
 
 			const colon = trimmed.indexOf(":");
-			if (colon === -1) return { ok: false, warning: `${name}: 无法解析 frontmatter 行「${trimmed}」` };
+			if (colon === -1) return { ok: false, warning: `${relativePath}: 无法解析 frontmatter 行「${trimmed}」` };
 
 			const key = trimmed.slice(0, colon).trim();
 			const value = trimmed.slice(colon + 1).trim();
@@ -68,23 +92,22 @@ export function parseContextFile(name: string, raw: string): ParseResult {
 			if (key === "hosts") {
 				const list = parseFlowList(value);
 				if (list === null || list.length === 0) {
-					return { ok: false, warning: `${name}: hosts 必须是非空列表，如 [desktop-3ubepm3]` };
+					return { ok: false, warning: `${relativePath}: hosts 必须是非空列表，如 [desktop-3ubepm3]` };
 				}
 				hosts = list;
-			} else if (key === "project") {
-				if (value !== "true" && value !== "false") {
-					return { ok: false, warning: `${name}: project 只接受 true / false` };
-				}
-				projectOnly = value === "true";
 			}
 		}
 	}
 
-	return { ok: true, entry: { stem, body: (front ? front.body : raw).trim(), hosts, projectOnly } };
+	if (group === "host" && hosts === null) {
+		return { ok: false, warning: `${relativePath}: host/ 下的文件必须写 hosts` };
+	}
+
+	return { ok: true, entry: { relativePath, group, stem, body: (front ? front.body : raw).trim(), hosts } };
 }
 
 /**
- * 按主机门与项目点名表过滤，并按文件名排序。
+ * 按主机门与项目点名表过滤，并排序：根目录 → project → host，同组按文件名。
  * 主机门优先：一台机器没带这个文件，点名表也不该把它拉进来。
  */
 export function selectContextFiles(
@@ -92,22 +115,35 @@ export function selectContextFiles(
 	device: string,
 	load: readonly string[],
 ): Selection {
-	const ordered = [...entries].sort(byStem);
-	const stems = new Set(ordered.map((e) => e.stem.toLowerCase()));
-	const wanted = new Set(load.map((n) => n.toLowerCase()));
+	const ordered = [...entries].sort(byPrecedence);
+	// 点名表统一按 `project/<stem>` 小写比较
+	const wanted = new Set(load.map((name) => name.toLowerCase()));
+	const warnings: string[] = [];
 
-	const warnings = load.filter((name) => !stems.has(name.toLowerCase())).map((name) => `项目点名「${name}」找不到文件`);
+	for (const name of load) {
+		const lower = name.toLowerCase();
+		if (!lower.startsWith("project/")) {
+			warnings.push(`项目点名「${name}」写法不对：只认 project/<名字>`);
+			continue;
+		}
+		if (!ordered.some((entry) => entry.group === "project" && `project/${entry.stem}`.toLowerCase() === lower)) {
+			warnings.push(`项目点名「${name}」找不到文件`);
+		}
+	}
 
 	const files = ordered.filter((entry) => {
 		if (entry.hosts && !matchesDevice(entry.hosts, device)) return false;
-		if (entry.projectOnly && !wanted.has(entry.stem.toLowerCase())) return false;
+		if (entry.group === "project" && !wanted.has(`project/${entry.stem}`.toLowerCase())) return false;
 		return true;
 	});
 
 	return { files, warnings };
 }
 
-function byStem(a: ContextFileEntry, b: ContextFileEntry): number {
+const RANK: Record<ContextGroup, number> = { always: 0, project: 1, host: 2 };
+
+function byPrecedence(a: ContextFileEntry, b: ContextFileEntry): number {
+	if (RANK[a.group] !== RANK[b.group]) return RANK[a.group] - RANK[b.group];
 	const left = a.stem.toLowerCase();
 	const right = b.stem.toLowerCase();
 	if (left !== right) return left < right ? -1 : 1;
@@ -126,7 +162,7 @@ function splitFrontmatter(text: string): Frontmatter | null {
 	return { raw: match[1].replace(/\r\n/g, "\n"), body: text.slice(match[0].length) };
 }
 
-/** `[a, b]` → ["a", "b"]；不是流式列表就返回 null。 */
+/** `[a, b]` → ["a","b"]；不是流式列表就返回 null。 */
 function parseFlowList(value: string): string[] | null {
 	if (!value.startsWith("[") || !value.endsWith("]")) return null;
 	const inner = value.slice(1, -1).trim();

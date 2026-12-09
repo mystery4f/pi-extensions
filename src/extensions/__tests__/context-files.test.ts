@@ -7,15 +7,20 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 
-import { isScannableName, parseContextFile, selectContextFiles, stemOf, type ContextFileEntry } from "../context-files.ts";
+import { groupOf, isScannableName, parseContextFile, selectContextFiles, stemOf, type ContextFileEntry } from "../context-files.ts";
 
-const entry = (stem: string, extra: Partial<ContextFileEntry> = {}): ContextFileEntry => ({
-	stem,
-	body: `body of ${stem}`,
-	hosts: null,
-	projectOnly: false,
-	...extra,
-});
+const entry = (relativePath: string, extra: Partial<ContextFileEntry> = {}): ContextFileEntry => {
+	const segments = relativePath.split("/");
+	const name = segments[segments.length - 1] ?? relativePath;
+	return {
+		relativePath,
+		group: groupOf(relativePath) ?? "always",
+		stem: stemOf(name),
+		body: `body of ${relativePath}`,
+		hosts: null,
+		...extra,
+	};
+};
 
 describe("isScannableName", () => {
 	test("accepts plain markdown files", () => {
@@ -41,42 +46,87 @@ describe("stemOf", () => {
 	});
 });
 
-describe("parseContextFile", () => {
-	test("a file without frontmatter loads unconditionally", () => {
-		const parsed = parseContextFile("plain.md", "# 标题\n\n正文\n");
-		assert.equal(parsed.ok, true);
-		if (!parsed.ok) return;
-		assert.deepEqual(parsed.entry, { stem: "plain", body: "# 标题\n\n正文", hosts: null, projectOnly: false });
+describe("groupOf", () => {
+	test("the directory decides the gate", () => {
+		assert.equal(groupOf("plain.md"), "always");
+		assert.equal(groupOf("always/kf.md"), "always");
+		assert.equal(groupOf("project/java.md"), "project");
+		assert.equal(groupOf("host/kf.md"), "host");
 	});
 
-	test("strips frontmatter from the injected body and reads both gates", () => {
-		const parsed = parseContextFile(
-			"kf.md",
-			"---\nhosts: [desktop-3ubepm3, mcr-arch]\nproject: true\n---\n\n正文\n",
-		);
+	test("group directory names are case-insensitive; unknown or nested directories are not scanned", () => {
+		assert.equal(groupOf("PROJECT/java.md"), "project");
+		assert.equal(groupOf("notes/kf.md"), null);
+		assert.equal(groupOf("project/deep/java.md"), null);
+	});
+});
+
+describe("parseContextFile", () => {
+	test("a file in always/ needs no frontmatter at all", () => {
+		const parsed = parseContextFile("always/plain.md", "# 标题\n\n正文\n");
+		assert.equal(parsed.ok, true);
+		if (!parsed.ok) return;
+		assert.deepEqual(parsed.entry, {
+			relativePath: "always/plain.md",
+			group: "always",
+			stem: "plain",
+			body: "# 标题\n\n正文",
+			hosts: null,
+		});
+	});
+
+	test("strips frontmatter from the injected body and reads the host gate", () => {
+		const parsed = parseContextFile("host/kf.md", "---\nhosts: [desktop-3ubepm3, mcr-arch]\n---\n\n正文\n");
 		assert.equal(parsed.ok, true);
 		if (!parsed.ok) return;
 		assert.equal(parsed.entry.body, "正文");
 		assert.deepEqual(parsed.entry.hosts, ["desktop-3ubepm3", "mcr-arch"]);
-		assert.equal(parsed.entry.projectOnly, true);
+	});
+
+	test("a file in project/ needs no gate of its own", () => {
+		const parsed = parseContextFile("project/java.md", "正文\n");
+		assert.equal(parsed.ok, true);
+		if (!parsed.ok) return;
+		assert.equal(parsed.entry.group, "project");
+		assert.equal(parsed.entry.hosts, null);
+	});
+
+	test("the retired project: true key is ignored, not rejected", () => {
+		const parsed = parseContextFile("project/java.md", "---\nproject: true\n---\n正文\n");
+		assert.equal(parsed.ok, true);
+		if (!parsed.ok) return;
+		assert.equal(parsed.entry.body, "正文");
+		assert.equal(parsed.entry.hosts, null);
+	});
+
+	test("a file in host/ without hosts is skipped", () => {
+		const parsed = parseContextFile("host/kf.md", "只有正文，没有 hosts\n");
+		assert.equal(parsed.ok, false);
+		if (parsed.ok) return;
+		assert.match(parsed.warning, /必须写 hosts/);
+	});
+
+	test("a file under an unknown directory is skipped", () => {
+		const parsed = parseContextFile("notes/kf.md", "正文\n");
+		assert.equal(parsed.ok, false);
+		if (parsed.ok) return;
+		assert.match(parsed.warning, /不认识的子目录/);
 	});
 
 	test("accepts quoted list items, comments and ignores unknown keys", () => {
-		const parsed = parseContextFile("kf.md", '---\n# 注释\nhosts: ["desktop-3ubepm3"]\ntitle: 随便\n---\n正文\n');
+		const parsed = parseContextFile("host/kf.md", '---\n# 注释\nhosts: ["desktop-3ubepm3"]\ntitle: 随便\n---\n正文\n');
 		assert.equal(parsed.ok, true);
 		if (!parsed.ok) return;
 		assert.deepEqual(parsed.entry.hosts, ["desktop-3ubepm3"]);
-		assert.equal(parsed.entry.projectOnly, false);
 	});
 
 	test("a malformed gate skips the whole file, never guesses", () => {
 		for (const [body, needle] of [
 			["---\nhosts: desktop-3ubepm3\n---\n", "hosts"],
 			["---\nhosts: []\n---\n", "hosts"],
-			["---\nproject: yes\n---\n", "project"],
 			["---\n没有冒号的一行\n---\n", "无法解析"],
 		] as const) {
-			const parsed = parseContextFile("bad.md", body);
+			const parsed = parseContextFile("host/bad.md", body);
 			assert.equal(parsed.ok, false, body);
 			if (parsed.ok) return;
 			assert.match(parsed.warning, new RegExp(needle));
@@ -84,7 +134,7 @@ describe("parseContextFile", () => {
 	});
 
 	test("an unclosed or inline --- stays body text", () => {
-		const parsed = parseContextFile("odd.md", "---\nhosts: [a]\n正文没有闭合\n");
+		const parsed = parseContextFile("always/odd.md", "---\nhosts: [a]\n正文没有闭合\n");
 		assert.equal(parsed.ok, true);
 		if (!parsed.ok) return;
 		assert.equal(parsed.entry.hosts, null);
@@ -93,33 +143,40 @@ describe("parseContextFile", () => {
 });
 
 describe("selectContextFiles", () => {
-	test("orders by file name, case-insensitively", () => {
-		const picked = selectContextFiles([entry("b"), entry("A"), entry("C")], "pc", []).files;
+	test("orders always → project → host, each by file name case-insensitively", () => {
+		const picked = selectContextFiles(
+			[entry("host/kg.md", { hosts: ["pc"] }), entry("project/jz.md"), entry("b.md"), entry("always/A.md")],
+			"pc",
+			["project/jz"],
+		).files;
 		assert.deepEqual(
-			picked.map((e) => e.stem),
-			["A", "b", "C"],
+			picked.map((e) => e.relativePath),
+			["always/A.md", "b.md", "project/jz.md", "host/kg.md"],
 		);
 	});
 
-	test("hosts gate wins over the project list", () => {
-		const picked = selectContextFiles([entry("kf", { hosts: ["desktop-3ubepm3"] })], "mcr-arch", ["kf"]).files;
+	test("the host gate wins over the project list", () => {
+		const picked = selectContextFiles([entry("host/kf.md", { hosts: ["desktop-3ubepm3"] })], "mcr-arch", ["project/kf"]).files;
 		assert.deepEqual(picked, []);
 	});
 
-	test("project:true needs the project to name it; naming is case-insensitive", () => {
-		const entries = [entry("java", { projectOnly: true }), entry("jb", { projectOnly: true }), entry("always")];
+	test("a project file needs the project to name it as project/<stem>; naming is case-insensitive", () => {
+		const entries = [entry("project/java.md"), entry("project/jb.md"), entry("kf.md")];
 		assert.deepEqual(
 			selectContextFiles(entries, "pc", []).files.map((e) => e.stem),
-			["always"],
+			["kf"],
 		);
 		assert.deepEqual(
-			selectContextFiles(entries, "pc", ["JAva"]).files.map((e) => e.stem),
-			["always", "java"],
+			selectContextFiles(entries, "pc", ["PROJECT/Java"]).files.map((e) => e.stem),
+			["kf", "java"],
 		);
 	});
 
-	test("names the project asked for but nobody provides", () => {
-		const selection = selectContextFiles([entry("java")], "pc", ["java", "vetur"]);
-		assert.deepEqual(selection.warnings, ["项目点名「vetur」找不到文件"]);
+	test("flags both a missing file and a name without the project/ prefix", () => {
+		const selection = selectContextFiles([entry("project/java.md")], "pc", ["project/java", "java", "project/vetur"]);
+		assert.deepEqual(selection.warnings, [
+			"项目点名「java」写法不对：只认 project/<名字>",
+			"项目点名「project/vetur」找不到文件",
+		]);
 	});
 });

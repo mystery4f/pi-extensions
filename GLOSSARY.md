@@ -32,19 +32,19 @@ settings.json 的 `packages` 数组。同步场景下的唯一权威：pi 启动
 
 ## 上下文文件（Context File）
 
-`~/.pi/agent/context/<名字>.md`（目录由全局 `settings.json` 的 `extraContext.dir` 指向，缺省 `context`）。文件名自由，frontmatter 自述加载条件，正文注入系统提示词；frontmatter 本身不注入。平铺不递归。
+`~/.pi/agent/context/` 下的 Markdown（目录由全局 `settings.json` 的 `extraContext.dir` 指向，缺省 `context`）。子目录决定门：`always/`、`project/`、`host/` 各一层。文件名自由，正文注入系统提示词；frontmatter 只用来写 `hosts`，本身不注入。
 
 ## 主机限定（Host Gate）
 
-frontmatter 的 `hosts: [设备名 …]`。设备名按 `deviceName()` 的归一化口径比较；命中才加载，未命中静默跳过。缺省 = 任何机器。取代旧的 `extraContext.hostRules` 与 `AGENTS-<code>.md` 命名约定。
+frontmatter 的 `hosts: [设备名 …]`。设备名按 `deviceName()` 的归一化口径比较；命中才加载，未命中静默跳过。缺省 = 任何机器，`context/host/` 下的文件必填。
 
 ## 项目限定（Project Gate）
 
-frontmatter 的 `project: true`。只在该项目 `.pi/settings.json` 的 `extraContext.load` 点名时加载。缺省 = 不看点名表，直接加载。
+`context/project/` 子目录本身：放进去就只在项目点名时加载，不需要文件里再写任何键。旧的 `project: true` 已退役，写了也被忽略。
 
 ## 项目点名表（Project Load List）
 
-项目 `.pi/settings.json` 的 `extraContext.load`：不带扩展名的文件名数组，例如 `["java", "jb"]`。点名的文件不存在时进警告列表；与 `hosts` 正交——点名也过主机门。
+项目 `.pi/settings.json` 的 `extraContext.load`：相对 `context/` 的路径数组，只认 `project/` 前缀，例如 `["project/java", "project/jetbrains"]`。写法不对或文件不存在都进警告列表；与 `hosts` 正交——点名也过主机门。
 
 ## 冲突副本（Conflict Copy）
 
