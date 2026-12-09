@@ -139,83 +139,71 @@ if (provider === "your-provider") {
 
 ### extra-agents-files
 
-根据全局和项目级 `settings.json` 配置，将额外的 Markdown/文本文件注入到 system prompt 中，支持标签过滤。
+把额外的 Markdown 文件注入 system prompt。文件放一个目录里，加载条件写在文件自己的 frontmatter 里——没有需要维护的清单。
 
 **特性**：
 
-- 📁 **两级配置** — 全局 (`~/.pi/agent/settings.json`) + 项目 (`.pi/settings.json`)
-- 🏷️ **标签过滤** — 全局文件可标记标签，项目按需声明加载哪些标签
-- 📌 **按主机注入** — `hostRules` 把 hostname 映射到设备代码，命中即注入 `AGENTS-<code>.md`，一机多码、一码多机都支持
-- 🔄 **去重** — 同一路径只加载一次，项目配置优先级高于全局
-- 🏠 **路径灵活** — 支持相对路径、绝对路径、`~` 展开
-- 🖥️ **交互式命令** — 通过 `/extra-files` 命令交互式管理（添加/编辑/删除/includes/重载），无需手改配置文件
+- 📁 **目录即登记** — `~/.pi/agent/context/*.md` 全部扫描，平铺不递归；加文件不用改任何配置
+- 🏷️ **文件自述** — frontmatter 的 `hosts` 限定机器，`project: true` 限定项目；都没写 = 放进目录就加载
+- 🖥️ **按主机注入** — 同一份目录经 Syncthing 同步到多台机器，各机器只加载 `hosts` 命中自己的文件
+- 🗂️ **按项目注入** — 项目 `.pi/settings.json` 的 `extraContext.load` 点名文件名，点名了却不存在的会报出来
+- 🧹 **冲突副本免疫** — Syncthing 冲突副本（`.sync-conflict`）与临时文件（`~syncthing~`）永不注入
+- 🔄 **热加载** — 每轮 `before_agent_start` 重读，改完正文下一轮即生效，不必重启
+- ⌨️ **只读命令** — `/extra-files` 查看加载结果与警告，`add` 生成骨架，`reload` 重扫
 
-**通过 /extra-files 命令管理（推荐）**：
+**文件格式**（`~/.pi/agent/context/<名字>.md`，名字自由）：
 
-```
-/extra-files            → 主菜单（添加 / 列出编辑 / includes / 重载 / 查看）
-/extra-files add        → 添加文件（路径 + 标签 + 选择全局/项目）
-/extra-files list       → 列出并编辑/删除（显示 ✅已加载 / ⏸️被 includes 过滤）
-/extra-files includes   → 管理项目 includes 标签（设置 / 全选 / 清空）
-/extra-files reload     → 重新加载配置
-/extra-files show       → 查看当前已加载文件
-```
+```markdown
+---
+hosts: [desktop-3ubepm3]
+project: true
+---
 
-添加文件时交互式填写路径、标签（逗号分隔，留空=无条件加载）、选择全局或项目；列出时可编辑路径/标签、删除单条；includes 管理自动扫描全局可用标签，支持全选或清空。所有改动即时热重载。
-
-**配置格式**（手动编辑；全局 `~/.pi/agent/settings.json` 和项目 `.pi/settings.json` 通用）：
-
-```json
-{
-  "extraContext": {
-    "files": [
-      "AGENTS-general.md",
-      { "path": "AGENTS-Java.md", "tags": ["Java"] },
-      { "path": "AGENTS-frontend.md", "tags": ["frontend"] }
-    ],
-    "includes": ["Java"]
-  }
-}
+正文才是注入的内容，frontmatter 不注入。
 ```
 
 | 字段 | 说明 |
 |---|---|
-| `files` | 文件列表，每项为路径字符串或 `{ path, tags? }` 对象 |
-| `"AGENTS-general.md"` | 直接写字符串路径，无条件加载，等同 `{ "path": "...", "tags": [] }` |
-| `files[].path` | 文件路径，全局配置相对于 `~/.pi/agent`，项目配置相对于项目根目录，支持 `~` 和绝对路径 |
-| `files[].tags` | 可选标签数组。无标签 = 所有项目都加载 |
-| `includes` | 可选，声明项目需要的标签。全局文件 **无标签** 或 **标签匹配** 时才会加载 |
+| `hosts` | 只在这些设备加载；与 `deviceName()` 同口径比较（小写、非 `[a-z0-9._-]` 折成 `-`，`PI_DEVICE_NAME` 优先）；缺省 = 任何设备 |
+| `project` | `true` = 只在项目点名时加载；缺省 = 总是加载（仍受 `hosts` 约束） |
+| 缺失 | 没写 frontmatter = 放进目录就加载 |
+| 未知键 | 忽略，其它工具可以往 frontmatter 里写自己的键 |
+| 写坏 | `hosts` 不是 `[a, b]` 列表、`project` 不是 `true`/`false` → 整文件跳过并进 `/extra-files` 警告 |
 
-**按主机名注入（`hostRules`，只读全局配置）**：
+**目录位置**（全局 `~/.pi/agent/settings.json`）：
 
 ```json
 {
   "extraContext": {
-    "hostRules": [
-      { "host": "desktop-3ubepm3", "codes": ["kfCode"] },
-      { "host": "home-pc", "codes": ["homeCode", "kfCode"] }
-    ]
+    "dir": "context"
   }
 }
 ```
 
-| 字段 | 说明 |
-|---|---|
-| `hostRules` | 主机规则数组；每条为 `{ host, codes }`，畸形条目整条丢弃 |
-| `hostRules[].host` | 与设备名同口径比较：小写、非 `[a-z0-9._-]` 折成 `-`；`PI_DEVICE_NAME` 优先于 hostname |
-| `hostRules[].codes` | 该机器携带的设备代码，每个代码对应 `~/.pi/agent/AGENTS-<code>.md` |
+`dir` 相对 `~/.pi/agent`，支持 `~` 与绝对路径，缺省 `context`。
 
-命中但 `AGENTS-<code>.md` 不存在时不注入，`/extra-files show` 会以 ⚠️ 列出缺失的代码。设计与取舍见 [ADR 0003](docs/adr/0003-host-rules-device-codes.md)。
+**项目点名**（项目 `.pi/settings.json`）：
+
+```json
+{
+  "extraContext": {
+    "load": ["java", "jb"]
+  }
+}
+```
+
+值是去掉 `.md` 的文件名（`java`，不是 `java.md`），大小写不敏感；点名了却没这个文件时进警告列表。两个门彼此独立：被点名的文件照样要过 `hosts`。
 
 **加载逻辑**：
 
-- 读取项目 `.pi/settings.json` 的 `extraContext.includes`，构建标签集合
-- 加载全局 `extraContext.files`（过滤标签），全局路径相对 `~/.pi/agent`
-- 按全局 `extraContext.hostRules` 命中本机的代码，加载 `~/.pi/agent/AGENTS-<code>.md`
-- 加载项目级 `extraContext.files`（不过滤标签），路径相对项目根
-- 同一路径只加载一次，所有匹配文件的内容注入 system prompt
----
+- 读全局 `extraContext.dir` 得到目录，扫 `.md`，跳过隐藏文件、`.sync-conflict` 与 `~syncthing~`
+- 逐个解析 frontmatter：坏 frontmatter 跳过并记警告
+- 按 `hosts` 过滤，按项目 `extraContext.load` 过滤 `project: true` 的文件
+- 按文件名排序注入正文，frontmatter 已剥离
 
+`/extra-files` 不写任何配置——增删改都是直接改 Markdown。设计与取舍见 [ADR 0006](docs/adr/0006-context-dir-frontmatter-metadata.md)。
+
+---
 ### auto-add-dir
 
 监听用户输入中的关键词，自动将对应的外部目录加入 Pi 会话——无需手动调用 `add_directory`。

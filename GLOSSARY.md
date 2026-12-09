@@ -30,17 +30,25 @@ settings.json 的 `packages` 数组。同步场景下的唯一权威：pi 启动
 
 磁盘上存在但不在声明集里的已安装包。npm 侧指 `npm/package.json` 中未被声明的依赖（及其独占的传递依赖）；git 侧指 `agent/git/` 下无对应声明的克隆目录。孤儿包是被移除的声明经过同步后遗留的产物。
 
-## 主机规则（Host Rule）
+## 上下文文件（Context File）
 
-`extraContext.hostRules` 里的一条 `{ host, codes }`。`host` 按设备名口径归一化后与当前机器比较，`codes` 是该机器携带的设备代码。多对多：一条规则可带多个代码，同一个代码可出现在多条规则里。
+`~/.pi/agent/context/<名字>.md`（目录由全局 `settings.json` 的 `extraContext.dir` 指向，缺省 `context`）。文件名自由，frontmatter 自述加载条件，正文注入系统提示词；frontmatter 本身不注入。平铺不递归。
 
-## 设备代码（Device Code）
+## 主机限定（Host Gate）
 
-主机规则里的字符串，同时是文件名的一部分：`AGENTS-<code>.md`。只接受 `[a-z0-9][a-z0-9._-]*` 且不含 `..`，其余丢弃。
+frontmatter 的 `hosts: [设备名 …]`。设备名按 `deviceName()` 的归一化口径比较；命中才加载，未命中静默跳过。缺省 = 任何机器。取代旧的 `extraContext.hostRules` 与 `AGENTS-<code>.md` 命名约定。
 
-## 主机上下文文件（Host Context File）
+## 项目限定（Project Gate）
 
-`~/.pi/agent/AGENTS-<code>.md`，由设备代码唯一命名。命中即注入，文件不存在则不注入并记入缺失列表。它与 `files` 里的条目是两个来源，同一路径以先加载者为准（全局 `files` → 主机文件 → 项目 `files`）。
+frontmatter 的 `project: true`。只在该项目 `.pi/settings.json` 的 `extraContext.load` 点名时加载。缺省 = 不看点名表，直接加载。
+
+## 项目点名表（Project Load List）
+
+项目 `.pi/settings.json` 的 `extraContext.load`：不带扩展名的文件名数组，例如 `["java", "jb"]`。点名的文件不存在时进警告列表；与 `hosts` 正交——点名也过主机门。
+
+## 冲突副本（Conflict Copy）
+
+Syncthing 在两侧同时改动时生成的文件：名字含 `.sync-conflict`，或临时文件以 `~syncthing~` 开头。扫描时一律跳过，永不注入。
 
 ## 回收目录（Trash Directory）
 

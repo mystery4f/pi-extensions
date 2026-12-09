@@ -1,0 +1,46 @@
+# ADR 0006 — 额外上下文改由目录扫描 + 文件 frontmatter 自述
+
+- 状态：已采纳
+- 日期：2026-12-09
+
+## 背景
+
+「哪些额外上下文文件注入系统提示词」现在分三处，加一个文件要同时改文件系统和 JSON，列表与磁盘必然漂移：
+
+- 全局 `~/.pi/agent/settings.json` 的 `extraContext.files` 与 `extraContext.hostRules`（`hostRules` 把 `desktop-3ubepm3 → [KF]`、`mcr-arch → [Niri]` 两台机器写进同一份文件）。
+- 项目 `.pi/settings.json` 的 `extraContext.includes`：按标签激活全局文件。
+
+## 事实（约束与依据）
+
+- `~/.pi` 是 Syncthing 文件夹 `pi`（`sendreceive`，与 mcr-arch 双向同步）：`settings.json` 两台机器共用一个文件。
+- 三个带标签的文件（`AGENTS-Java.md`、`AGENTS-Jetbrains.md`、`AGENTS-VSCode.md`）当前一次也没注入过：本机 `C:`、`D:` 深度 4 内没有任何项目设过 `includes`，`matches()` 对空集合恒返回 false。
+- 注入点在 `src/extensions/extra-agents-files.ts:331`（`session_start`）与 `:335`（`before_agent_start`，每回合重读，改文件不必重启）。
+- `/extra-files`（`:355`）约 600 行，全部在写 `settings.json`。
+- 主机代码即文件名 `AGENTS-<code>.md`，`src/extensions/host-rules.ts:36` 的 `isSafeCode` 只为防代码拼出 `..` 逃出目录。
+- 仓库公开，0 star / 0 fork。
+
+## 决定
+
+- **frontmatter 是唯一登记处**：全局 `extraContext.files` 与 `hostRules` 删除；硬切，不写兼容层。
+- **目录 `~/.pi/agent/context/`**，平铺不递归，与 `agents/`、`skills/`、`prompts/` 平级；路径由 `"extraContext": { "dir": "context" }` 指向，默认 `context`，相对 `~/.pi/agent`。
+- **文件名自由**，不再要求 `AGENTS-<code>.md`；代码不拼进文件名，`isSafeCode` 那层文件名防御删除。
+- **frontmatter 字段**：
+  - `hosts: [设备名 …]`：只在这些机器加载，按 `deviceName()` 归一化口径比较；缺省 = 任何机器。
+  - `project: true`：只在项目白名单点名时加载；缺省 = 不看白名单，直接加载。
+  - 两个字段正交，缺省都是「最宽松」。
+- **无 frontmatter 的文件默认加载**：「放进 `context/` 就是要加载」。
+- **frontmatter 坏了**（YAML 解析失败、字段类型不对）：整文件跳过，记入 `/extra-files show` 的警告列表，不阻断会话。
+- **项目点名**：项目 `.pi/settings.json` 写 `"extraContext": { "load": ["java", "jb"] }`，按不带扩展名的文件名点名；标签（`tags` / `includes`）概念删除；点名但不存在的文件进警告列表。
+- **注入顺序**：按文件名排序（顺序需要时用数字前缀）。
+- **扫描只认 `.md`**：文件名含 `.sync-conflict`（大小写不敏感）或以 `~syncthing~` 开头的跳过——Syncthing 冲突副本与临时文件永不注入。
+- **`/extra-files` 砍到只读 + 骨架**：`show`、`reload` 保留；`add` 在 `context/` 写一个带 frontmatter 骨架的空文件；`remove`、改标签、改 includes 全删。
+
+## 文档
+
+同批改动：`GLOSSARY.md` 三条术语重写（「主机规则」「设备代码」「主机上下文文件」→「上下文文件」「主机限定」「项目限定」）；`~/.pi/agent/AGENTS.md` 与 `~/.pi/AGENTS.md` 里描述 `hostRules` 的段落；仓库内 `skills/extra-context-files/SKILL.md` 与 `README.md`。
+
+## 后果
+
+- 两台机器不再争同一个 `settings.json` 的 `hostRules`；主机信息随文件同步。
+- 三个项目文件从「从未加载」变成「项目点名才加载」，默认仍不加载——与现状一致，但机制可用。
+- `isSafeCode` 及其测试删除，`host-rules.ts` 只剩设备名归一化与 `hosts` 匹配。
