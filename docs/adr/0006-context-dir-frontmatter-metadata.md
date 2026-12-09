@@ -34,7 +34,7 @@
 - **项目点名**：项目 `.pi/settings.json` 写 `"extraContext": { "load": ["java", "jb"] }`，按不带扩展名的文件名点名；标签（`tags` / `includes`）概念删除；点名但不存在的文件进警告列表。
 - **注入顺序**：按文件名排序（顺序需要时用数字前缀）。
 - **扫描只认 `.md`**：文件名含 `.sync-conflict`（大小写不敏感）或以 `~syncthing~` 开头的跳过——Syncthing 冲突副本与临时文件永不注入。
-- **`/extra-files` 砍到只读 + 骨架**：`show`、`reload` 保留；`add` 在 `context/` 写一个带 frontmatter 骨架的空文件；`remove`、改标签、改 includes 全删。
+- **`/extra-files` 砍到只读 + 打开项目点名**：`show`、`reload` 保留；`add` 删除，改为 `load`——列出 `project/` 下所有 stem，循环勾选当前项目要启用的文件，写回该项目 `.pi/settings.json` 的 `extraContext.load`；`remove`、改标签、改 includes 全删。
 
 ## 文档
 

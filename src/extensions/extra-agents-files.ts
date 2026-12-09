@@ -27,15 +27,15 @@
  * 命令：
  *   /extra-files            → 查看当前加载了什么（含警告）
  *   /extra-files show       → 同上
- *   /extra-files context    → 把注入原文、来源表和警告写到 `<cwd>/.tmp/context.md`
- *   /extra-files add        → 在 context/ 生成一个带 frontmatter 骨架的空文件
+ *   /extra-files load        → 勾选当前项目要启用哪些文件，写回 `.pi/settings.json`
  *   /extra-files reload     → 重新扫描
  */
 
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionCommandContext, Theme } from "@earendil-works/pi-coding-agent";
+import { Key, matchesKey, truncateToWidth, visibleWidth, type Component } from "@earendil-works/pi-tui";
 
 import {
 	composeContextBlock,
@@ -45,7 +45,7 @@ import {
 	selectContextFiles,
 	type ContextFileEntry,
 } from "./context-files.js";
-import { isJsonObject, readSettings, type JsonObject } from "./settings-store.js";
+import { isJsonObject, readSettings, writeSettings, type JsonObject } from "./settings-store.js";
 import { deviceName } from "./tool-manager-usage.js";
 
 const AGENT_DIR = path.join(os.homedir(), ".pi", "agent");
@@ -67,6 +67,8 @@ interface ContextSnapshot {
 	dir: string;
 	/** `project`、`host` 之外的子目录名，只用来提示放错位置。 */
 	ignoredDirs: string[];
+	/** `context/project/` 下所有可用文件名，`/extra-files load` 的候选。 */
+	projectStems: string[];
 }
 function extraContext(raw: JsonObject | null): JsonObject | null {
 	const value = raw?.extraContext;
@@ -135,7 +137,7 @@ function collect(cwd: string): ContextSnapshot {
 	try {
 		layout = listContextFiles(dir);
 	} catch {
-		return { files: [], warnings: [`上下文目录不存在：${dir}`], ignoredDirs: [], dir };
+		return { files: [], warnings: [`上下文目录不存在：${dir}`], ignoredDirs: [], projectStems: [], dir };
 	}
 
 	const warnings: string[] = [];
@@ -165,11 +167,85 @@ function collect(cwd: string): ContextSnapshot {
 		hosts: entry.hosts,
 	}));
 
-	return { files, warnings: [...warnings, ...selected.warnings], ignoredDirs: layout.ignoredDirs, dir };
+	const projectStems = [...new Set(entries.filter((entry) => entry.group === "project").map((entry) => entry.stem))].sort((left, right) =>
+		left.toLowerCase().localeCompare(right.toLowerCase()),
+	);
+
+	return { files, warnings: [...warnings, ...selected.warnings], ignoredDirs: layout.ignoredDirs, projectStems, dir };
+}
+
+/**
+ * `context/project/` 文件复选框清单：空格切换、回车保存、Esc 取消。
+ * 所有勾选在一次弹框内完成，按键只重绘清单，不重开对话框。
+ */
+class ProjectStemChecklist implements Component {
+	private cursor = 0;
+	private cachedLines: string[] | undefined;
+
+	constructor(
+		private readonly stems: readonly string[],
+		private readonly checked: Set<string>,
+		private readonly theme: Theme,
+		private readonly done: (result: Set<string> | undefined) => void,
+		private readonly requestRender: () => void,
+	) {}
+
+	private refresh(): void {
+		this.cachedLines = undefined;
+		this.requestRender();
+	}
+
+	render(width: number): string[] {
+		if (this.cachedLines) return this.cachedLines;
+		const renderWidth = Math.max(1, width);
+		const lines: string[] = [];
+		lines.push(this.theme.fg("border", "─".repeat(renderWidth)));
+		lines.push(this.theme.fg("accent", truncateToWidth("这个项目要启用哪些上下文文件？", renderWidth)));
+		lines.push("");
+		for (let i = 0; i < this.stems.length; i++) {
+			const stem = this.stems[i];
+			const checkbox = this.checked.has(stem) ? "[x]" : "[ ]";
+			const cursorMark = i === this.cursor ? ">" : " ";
+			const prefix = `${cursorMark} ${checkbox} `;
+			const visibleStem = truncateToWidth(stem, Math.max(1, renderWidth - visibleWidth(prefix)));
+			const label = this.theme.fg(this.checked.has(stem) ? "success" : "text", visibleStem);
+			const pad = " ".repeat(Math.max(0, renderWidth - visibleWidth(prefix) - visibleWidth(visibleStem)));
+			const row = `${prefix}${label}${pad}`;
+			lines.push(i === this.cursor ? this.theme.bg("selectedBg", row) : row);
+		}
+		lines.push("");
+		lines.push(this.theme.fg("dim", truncateToWidth(`↑↓ 移动 · 空格切换 · 回车保存 · Esc 取消（已选 ${this.checked.size} 项）`, renderWidth)));
+		lines.push(this.theme.fg("border", "─".repeat(renderWidth)));
+		this.cachedLines = lines;
+		return lines;
+	}
+
+	handleInput(data: string): void {
+		if (matchesKey(data, Key.up) || data === "k") {
+			this.cursor = Math.max(0, this.cursor - 1);
+			this.refresh();
+		} else if (matchesKey(data, Key.down) || data === "j") {
+			this.cursor = Math.min(this.stems.length - 1, this.cursor + 1);
+			this.refresh();
+		} else if (matchesKey(data, Key.space)) {
+			const stem = this.stems[this.cursor];
+			if (this.checked.has(stem)) this.checked.delete(stem);
+			else this.checked.add(stem);
+			this.refresh();
+		} else if (matchesKey(data, Key.enter)) {
+			this.done(new Set(this.checked));
+		} else if (matchesKey(data, Key.escape)) {
+			this.done(undefined);
+		}
+	}
+
+	invalidate(): void {
+		this.cachedLines = undefined;
+	}
 }
 
 export default function extraAgentsFilesExtension(pi: ExtensionAPI) {
-	let snapshot: ContextSnapshot = { files: [], warnings: [], ignoredDirs: [], dir: "" };
+	let snapshot: ContextSnapshot = { files: [], warnings: [], ignoredDirs: [], projectStems: [], dir: "" };
 
 	const reload = (cwd: string) => {
 		snapshot = collect(cwd);
@@ -186,12 +262,12 @@ export default function extraAgentsFilesExtension(pi: ExtensionAPI) {
 	});
 
 	pi.registerCommand("extra-files", {
-		description: "查看/重载上下文文件，或在 context/ 里生成骨架",
+		description: "查看/重载上下文文件，勾选当前项目启用的项目文件",
 		getArgumentCompletions: (prefix: string) => {
 			const subs = [
 				{ label: "show", desc: "查看已加载与警告" },
 				{ label: "context", desc: "把注入原文与来源写到 .tmp/context.md" },
-				{ label: "add", desc: "生成骨架文件" },
+				{ label: "load", desc: "勾选当前项目启用的文件（写 .pi/settings.json）" },
 				{ label: "reload", desc: "重新扫描" },
 			];
 			const matched = subs.filter((sub) => sub.label.startsWith(prefix));
@@ -205,8 +281,8 @@ export default function extraAgentsFilesExtension(pi: ExtensionAPI) {
 				ctx.ui.notify(`[extra-files] 🔄 已重载（${snapshot.files.length} 个文件）`, "info");
 				return;
 			}
-			if (sub === "add") {
-				await cmdAdd(ctx);
+			if (sub === "load") {
+				await cmdLoad(ctx);
 				return;
 			}
 			if (sub === "context") {
@@ -262,57 +338,55 @@ export default function extraAgentsFilesExtension(pi: ExtensionAPI) {
 		ctx.ui.notify(`[extra-files] ✅ 已写入 ${target}（${snapshot.files.length} 个文件）`, "info");
 	}
 
-	async function cmdAdd(ctx: ExtensionCommandContext) {
-		const input = await ctx.ui.input("文件名（不带 .md）", "如 java");
-		if (!input?.trim()) {
-			ctx.ui.notify("[extra-files] 已取消", "info");
-			return;
+	async function saveProjectLoad(
+		ctx: ExtensionCommandContext,
+		projectSettingsPath: string,
+		settings: JsonObject,
+		load: string[],
+	) {
+		const base = settings.extraContext;
+		if (isJsonObject(base)) {
+			base.load = load;
+		} else if (load.length > 0) {
+			settings.extraContext = { load };
+		} else if (Object.prototype.hasOwnProperty.call(settings, "extraContext")) {
+			delete settings.extraContext;
 		}
 
-		const name = input.trim().replace(/\.md$/i, "");
-		if (name.includes("..") || /[\\/]/.test(name) || name.startsWith(".")) {
-			ctx.ui.notify(`[extra-files] ❌ 文件名不合法：${name}`, "error");
+		if (!writeSettings(projectSettingsPath, settings)) {
+			ctx.ui.notify(`[extra-files] ❌ 写入失败：${projectSettingsPath}`, "error");
 			return;
 		}
-
-		const dir = contextDir(readSettings(SETTINGS_PATH));
-		const where = await ctx.ui.select("放在哪个目录", [
-			"always/（任何设备、任何项目）",
-			"project/（项目点名时加载）",
-			"host/（指定设备时加载）",
-		]);
-		if (where === undefined) {
-			ctx.ui.notify("[extra-files] 已取消", "info");
-			return;
-		}
-
-		const groupDir = where.startsWith("always/") ? "always" : where.startsWith("project/") ? "project" : "host";
-		const fileDir = path.join(dir, groupDir);
-		const target = path.join(fileDir, `${name}.md`);
-		if (fs.existsSync(target)) {
-			ctx.ui.notify(`[extra-files] ❌ 文件已存在：${target}`, "error");
-			return;
-		}
-		let content = "";
-		if (groupDir === "host") {
-			const hosts = await ctx.ui.input("hosts（逗号分隔，必填）", `当前设备: ${deviceName()}`);
-			const hostList = hosts?.split(/[,，]/).map((host) => host.trim()).filter(Boolean) ?? [];
-			if (hostList.length === 0) {
-				ctx.ui.notify("[extra-files] ❌ host/ 下的文件必须写 hosts", "error");
-				return;
-			}
-			content = ["---", `hosts: [${hostList.join(", ")}]`, "---", "", ""].join("\n");
-		}
-
-		try {
-			fs.mkdirSync(fileDir, { recursive: true });
-			fs.writeFileSync(target, content, "utf-8");
-		} catch (error) {
-			ctx.ui.notify(`[extra-files] ❌ 写入失败：${String(error)}`, "error");
-			return;
-		}
-
 		reload(ctx.cwd);
-		ctx.ui.notify(`[extra-files] ✅ 已创建空文件，填正文后即可注入\n  ${target}`, "info");
+		ctx.ui.notify(`[extra-files] ✅ 已保存项目点名表：${load.length > 0 ? load.join(", ") : "（空）"}\n  ${projectSettingsPath}`, "info");
 	}
+
+	/** 让用户勾选 `context/project/` 下的文件并写回当前项目的 `extraContext.load`。 */
+	async function cmdLoad(ctx: ExtensionCommandContext) {
+		const projectSettingsPath = path.join(ctx.cwd, ".pi", "settings.json");
+
+		if (snapshot.projectStems.length === 0) {
+			ctx.ui.notify("[extra-files] context/project/ 下没有任何文件，没有可选的项目文件", "warning");
+			return;
+		}
+
+		const settings = readSettings(projectSettingsPath);
+		if (settings === null) {
+			ctx.ui.notify(`[extra-files] ❌ 无法解析 ${projectSettingsPath}，请先修复再试`, "error");
+			return;
+		}
+
+		const chosen = await ctx.ui.custom<Set<string> | undefined>((tui, theme, _keybindings, done) => {
+			const checked = new Set(projectLoad(ctx.cwd));
+			return new ProjectStemChecklist(snapshot.projectStems, checked, theme, done, () => tui.requestRender());
+		});
+
+		if (chosen === undefined) {
+			ctx.ui.notify("[extra-files] 已取消，未做任何修改", "info");
+			return;
+		}
+
+		await saveProjectLoad(ctx, projectSettingsPath, settings, [...chosen].sort());
+	}
+
 }

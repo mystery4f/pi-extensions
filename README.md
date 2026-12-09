@@ -149,7 +149,7 @@ if (provider === "your-provider") {
 - 🗂️ **按项目注入** — 项目 `.pi/settings.json` 的 `extraContext.load` 点名 `project/` 下的文件名，点名了却不存在的会报出来
 - 🧹 **冲突副本免疫** — Syncthing 冲突副本（`.sync-conflict`）与临时文件（`~syncthing~`）永不注入
 - 🔄 **按需重载** — 会话启动时扫描一次；改完内容用 `/extra-files reload`，不必重启
-- ⌨️ **命令** — `/extra-files` 查看加载结果与警告，`context` 把注入原文写到 `.tmp/context.md`，`add` 生成骨架，`reload` 重扫
+- ⌨️ **命令** — `/extra-files` 查看加载结果与警告，`context` 把注入原文写到 `.tmp/context.md`，`load` 勾选当前项目启用的文件并写回 `.pi/settings.json`，`reload` 重扫
 
 **目录与文件格式**（`~/.pi/agent/context/`，文件名自由）：
 
@@ -206,7 +206,7 @@ hosts: [desktop-3ubepm3]
 - 按 `hosts` 过滤；`project/` 下的文件还要被项目 `extraContext.load` 点中
 - 按「根 → project → host」分组、组内按文件名排序注入正文，frontmatter 已剥离；整块以 `//region ~/.pi/agent/context` 起、`//endregion` 收，每个文件是 `# <相对 context/ 的路径>` 段（如 `# host/kf.md`）
 
-`/extra-files` 不写任何配置——增删改都是直接改 Markdown。设计与取舍见 [ADR 0006](docs/adr/0006-context-dir-frontmatter-metadata.md)。
+`/extra-files` 不写任何配置——增删改都是直接改 Markdown；唯一例外是 `load`，它把当前项目的启用名单写回该项目自己的 `.pi/settings.json`。设计与取舍见 [ADR 0006](docs/adr/0006-context-dir-frontmatter-metadata.md)。
 
 ---
 ### auto-add-dir

@@ -63,9 +63,8 @@ Project `.pi/settings.json`:
 ## Add or change a file
 
 - Write the file into one of the three subdirectories. Add frontmatter only when it is a `host/` file (it needs `hosts`).
-- `/extra-files add` asks for the stem and the subdirectory, asks for `hosts` when the answer is `host/`, then writes a skeleton. It refuses a stem that already exists or that could leave the directory.
 - To change a gate, move the file into another subdirectory (or edit its `hosts` in `host/`). To delete a rule, delete the file — nothing lists it, so nothing is left behind.
-- To make a project file load in one more project, add `project/<stem>` to that project's `extraContext.load`; nothing in `~/.pi/agent` changes.
+- To make a project file load in one more project, run `/extra-files load` in that project: it lists every stem under `project/` and toggles which ones the project's `.pi/settings.json` `extraContext.load` names. You can also edit that file by hand; nothing in `~/.pi/agent` changes.
 - Keep the file short and navigational: rules that must apply every session, no background essays, no secrets, tokens, private URLs or customer data.
 
 ## Inspect and troubleshoot
