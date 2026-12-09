@@ -3,9 +3,9 @@ name: extra-context-files
 description: Add, edit or debug Pi's extra prompt context files — ~/.pi/agent/context/ with its always/, project/ and host/ subdirectories, the host frontmatter gate, the project-side extraContext.load list, the extraContext.dir key and /extra-files. Use when adding a rule file that must apply every session, gating one to a machine or a project, moving or renaming a context file, or working out why a context file is not loaded.
 metadata:
   author: mystery4f
-  version: "3.0"
+  version: "3.1"
 created: 2026-12-05T16:30
-updated: 2026-12-09T11:25
+updated: 2026-12-09T14:28
 ---
 
 # Extra Context Files
@@ -63,6 +63,7 @@ Project `.pi/settings.json`:
 ## Add or change a file
 
 - Write the file into one of the three subdirectories. Add frontmatter only when it is a `host/` file (it needs `hosts`).
+- Start the body at `##`, never `#`: the injected block already heads each file with `# <relative path>`, so a body `#` produces a second top-level title.
 - To change a gate, move the file into another subdirectory (or edit its `hosts` in `host/`). To delete a rule, delete the file — nothing lists it, so nothing is left behind.
 - To make a project file load in one more project, run `/extra-files load` in that project: it lists every stem under `project/` and toggles which ones the project's `.pi/settings.json` `extraContext.load` names. You can also edit that file by hand; nothing in `~/.pi/agent` changes.
 - Keep the file short and navigational: rules that must apply every session, no background essays, no secrets, tokens, private URLs or customer data.
