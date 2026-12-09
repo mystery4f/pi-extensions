@@ -1,6 +1,7 @@
 node_modules/
 # Local Pi runtime state
 .atl/
+.pi/tasks/
 # The global excludes file ignores docs/ and AGENTS.md; this repo tracks both.
 !docs/
 !AGENTS.md
