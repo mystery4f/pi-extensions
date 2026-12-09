@@ -17,14 +17,14 @@ Pi loads Markdown files from one directory into the system prompt. The subdirect
 - Directory: `~/.pi/agent/context/`, from global `~/.pi/agent/settings.json`: `"extraContext": { "dir": "context" }`, relative to `~/.pi/agent`, `~` allowed. Omitted means `context`.
 - Three subdirectories, exactly one level deep: `always/`, `project/`, `host/`. Any other subdirectory is skipped and listed by `/extra-files show`.
 - Only `.md` files, case-insensitive. Hidden files, Syncthing conflict copies (`*.sync-conflict*`) and Syncthing temp files (`~syncthing~*`) are never scanned.
-- File names are free. The name without `.md` is the stem; a project names the file as `project/<stem>`.
+- File names are free. The name without `.md` is the stem, and the stem is exactly what a project lists in `extraContext.load`.
 
 ## The directory decides the gate
 
 | Path | Loads when |
 |---|---|
 | `always/<stem>.md` | always — every machine, every project |
-| `project/<stem>.md` | the project's `.pi/settings.json` lists `project/<stem>` |
+| `project/<stem>.md` | the project's `.pi/settings.json` lists `<stem>` |
 | `host/<stem>.md` | frontmatter `hosts` matches this machine (required in this subdirectory) |
 
 A stray `.md` directly under `context/` loads like `always/`; that is legacy layout compatibility, not a place to put new files.
@@ -52,13 +52,12 @@ Project `.pi/settings.json`:
 ```json
 {
   "extraContext": {
-    "load": ["project/java", "project/jetbrains"]
+    "load": ["java", "jetbrains"]
   }
 }
 ```
 
-- Values are paths relative to `context/` without `.md`, and must carry the `project/` prefix. `java` alone is reported as a warning, not silently accepted.
-- Matching is case-insensitive. A name nobody provides is reported as a warning too.
+- Values are stems of files in `project/`, without the directory and without `.md`. Matching is case-insensitive; a name nobody provides is reported as a warning.
 - The gates are independent: a named `project/` file may still carry `hosts` and must match this machine.
 
 ## Add or change a file

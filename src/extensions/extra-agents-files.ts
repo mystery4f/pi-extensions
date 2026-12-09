@@ -20,8 +20,8 @@
  *
  * 写坏 = 整文件跳过并进警告列表。
  *
- * 项目点名：项目 `.pi/settings.json` 写 `"extraContext": { "load": ["project/java"] }`，
- * 名字是相对 `context/` 的路径、不带 `.md`，只认 `project/` 下的文件；
+ * 项目点名：项目 `.pi/settings.json` 写 `"extraContext": { "load": ["java"] }`，
+ * 名字是 `project/` 下的文件名、不带 `.md`，大小写不敏感；
  * 点名了却不存在的文件进警告列表。
  *
  * 命令：

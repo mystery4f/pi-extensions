@@ -44,7 +44,7 @@ frontmatter 的 `hosts: [设备名 …]`。设备名按 `deviceName()` 的归一
 
 ## 项目点名表（Project Load List）
 
-项目 `.pi/settings.json` 的 `extraContext.load`：相对 `context/` 的路径数组，只认 `project/` 前缀，例如 `["project/java", "project/jetbrains"]`。写法不对或文件不存在都进警告列表；与 `hosts` 正交——点名也过主机门。
+项目 `.pi/settings.json` 的 `extraContext.load`：`context/project/` 下的文件名字数组（不带 `.md`），例如 `["java", "jetbrains"]`。点名的文件不存在时进警告列表；与 `hosts` 正交——点名也过主机门。
 
 ## 冲突副本（Conflict Copy）
 

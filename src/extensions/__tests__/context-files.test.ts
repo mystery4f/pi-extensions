@@ -147,7 +147,7 @@ describe("selectContextFiles", () => {
 		const picked = selectContextFiles(
 			[entry("host/kg.md", { hosts: ["pc"] }), entry("project/jz.md"), entry("b.md"), entry("always/A.md")],
 			"pc",
-			["project/jz"],
+			["jz"],
 		).files;
 		assert.deepEqual(
 			picked.map((e) => e.relativePath),
@@ -156,27 +156,24 @@ describe("selectContextFiles", () => {
 	});
 
 	test("the host gate wins over the project list", () => {
-		const picked = selectContextFiles([entry("host/kf.md", { hosts: ["desktop-3ubepm3"] })], "mcr-arch", ["project/kf"]).files;
+		const picked = selectContextFiles([entry("host/kf.md", { hosts: ["desktop-3ubepm3"] })], "mcr-arch", ["kf"]).files;
 		assert.deepEqual(picked, []);
 	});
 
-	test("a project file needs the project to name it as project/<stem>; naming is case-insensitive", () => {
+	test("a project file needs the project to name its stem; naming is case-insensitive", () => {
 		const entries = [entry("project/java.md"), entry("project/jb.md"), entry("kf.md")];
 		assert.deepEqual(
 			selectContextFiles(entries, "pc", []).files.map((e) => e.stem),
 			["kf"],
 		);
 		assert.deepEqual(
-			selectContextFiles(entries, "pc", ["PROJECT/Java"]).files.map((e) => e.stem),
+			selectContextFiles(entries, "pc", ["JAva"]).files.map((e) => e.stem),
 			["kf", "java"],
 		);
 	});
 
-	test("flags both a missing file and a name without the project/ prefix", () => {
-		const selection = selectContextFiles([entry("project/java.md")], "pc", ["project/java", "java", "project/vetur"]);
-		assert.deepEqual(selection.warnings, [
-			"项目点名「java」写法不对：只认 project/<名字>",
-			"项目点名「project/vetur」找不到文件",
-		]);
+	test("flags a name nobody provides", () => {
+		const selection = selectContextFiles([entry("project/java.md")], "pc", ["java", "vetur"]);
+		assert.deepEqual(selection.warnings, ["项目点名「vetur」找不到文件"]);
 	});
 });

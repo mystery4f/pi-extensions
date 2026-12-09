@@ -146,7 +146,7 @@ if (provider === "your-provider") {
 - 📁 **目录即门** — `context/always/` 任何设备任何项目都加载，`context/project/` 只在项目点名时加载，`context/host/` 只在指定设备加载；放哪个夹子就是哪种条件
 - 🏷️ **文件自述** — `host/` 下的文件用 frontmatter 的 `hosts` 列出设备名（必填，缺了整文件跳过并在 `/extra-files` 报警）
 - 🖥️ **按主机注入** — 同一份目录经 Syncthing 同步到多台机器，各机器只加载 `hosts` 命中自己的文件
-- 🗂️ **按项目注入** — 项目 `.pi/settings.json` 的 `extraContext.load` 点名 `project/<名字>`，点名了却不存在的会报出来
+- 🗂️ **按项目注入** — 项目 `.pi/settings.json` 的 `extraContext.load` 点名 `project/` 下的文件名，点名了却不存在的会报出来
 - 🧹 **冲突副本免疫** — Syncthing 冲突副本（`.sync-conflict`）与临时文件（`~syncthing~`）永不注入
 - 🔄 **按需重载** — 会话启动时扫描一次；改完内容用 `/extra-files reload`，不必重启
 - ⌨️ **只读命令** — `/extra-files` 查看加载结果与警告，`add` 生成骨架，`reload` 重扫
@@ -192,12 +192,12 @@ hosts: [desktop-3ubepm3]
 ```json
 {
   "extraContext": {
-    "load": ["project/java", "project/jetbrains"]
+    "load": ["java", "jetbrains"]
   }
 }
 ```
 
-值是相对 `context/` 的路径、不带 `.md`，只认 `project/` 前缀，大小写不敏感；写法不对或文件不存在都进警告列表。两个门彼此独立：被点名的文件照样要过 `hosts`。
+值是 `project/` 下的文件名、不带 `.md`，大小写不敏感；点名了却没有这个文件时进警告列表。两个门彼此独立：被点名的文件照样要过 `hosts`。
 
 **加载逻辑**：
 

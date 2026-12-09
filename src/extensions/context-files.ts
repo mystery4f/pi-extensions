@@ -5,7 +5,7 @@
  *
  *   context/always/<名字>.md     任何设备、任何项目都加载
  *   context/host/<名字>.md       只在这些设备加载 —— frontmatter 的 hosts 必填
- *   context/project/<名字>.md    只在项目点名时加载 —— 项目写 load: ["project/<名字>"]
+ *   context/project/<名字>.md    只在项目点名时加载 —— 项目写 load: ["<名字>"]
  *
  * 根目录下散放的 `.md` 也按「总是加载」处理，只为兼容旧布局。
  *
@@ -28,7 +28,7 @@ export interface ContextFileEntry {
 	relativePath: string;
 	/** 目录决定的门。 */
 	group: ContextGroup;
-	/** 文件名去掉 `.md`，也是项目点名里斜杠后半段。 */
+	/** 文件名去掉 `.md`；也是项目点名表里的名字。 */
 	stem: string;
 	/** 注入系统提示词的正文，frontmatter 已剥离。 */
 	body: string;
@@ -116,24 +116,20 @@ export function selectContextFiles(
 	load: readonly string[],
 ): Selection {
 	const ordered = [...entries].sort(byPrecedence);
-	// 点名表统一按 `project/<stem>` 小写比较
+	// 点名表就是 project/ 下的文件名，统一小写比较
 	const wanted = new Set(load.map((name) => name.toLowerCase()));
 	const warnings: string[] = [];
 
 	for (const name of load) {
 		const lower = name.toLowerCase();
-		if (!lower.startsWith("project/")) {
-			warnings.push(`项目点名「${name}」写法不对：只认 project/<名字>`);
-			continue;
-		}
-		if (!ordered.some((entry) => entry.group === "project" && `project/${entry.stem}`.toLowerCase() === lower)) {
+		if (!ordered.some((entry) => entry.group === "project" && entry.stem.toLowerCase() === lower)) {
 			warnings.push(`项目点名「${name}」找不到文件`);
 		}
 	}
 
 	const files = ordered.filter((entry) => {
 		if (entry.hosts && !matchesDevice(entry.hosts, device)) return false;
-		if (entry.group === "project" && !wanted.has(`project/${entry.stem}`.toLowerCase())) return false;
+		if (entry.group === "project" && !wanted.has(entry.stem.toLowerCase())) return false;
 		return true;
 	});
 
