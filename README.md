@@ -148,7 +148,7 @@ if (provider === "your-provider") {
 - 🖥️ **按主机注入** — 同一份目录经 Syncthing 同步到多台机器，各机器只加载 `hosts` 命中自己的文件
 - 🗂️ **按项目注入** — 项目 `.pi/settings.json` 的 `extraContext.load` 点名文件名，点名了却不存在的会报出来
 - 🧹 **冲突副本免疫** — Syncthing 冲突副本（`.sync-conflict`）与临时文件（`~syncthing~`）永不注入
-- 🔄 **热加载** — 每轮 `before_agent_start` 重读，改完正文下一轮即生效，不必重启
+- 🔄 **按需重载** — 会话启动时扫描一次；改完内容用 `/extra-files reload`，不必重启
 - ⌨️ **只读命令** — `/extra-files` 查看加载结果与警告，`add` 生成骨架，`reload` 重扫
 
 **文件格式**（`~/.pi/agent/context/<名字>.md`，名字自由）：

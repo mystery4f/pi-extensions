@@ -64,7 +64,7 @@ Project `.pi/settings.json`:
 ## Inspect and troubleshoot
 
 - `/extra-files` (or `/extra-files show`) lists what is loaded, the directory in use and every warning.
-- `/extra-files reload` rescans; the extension also rescans on `session_start` and injects at `before_agent_start`, so an edited body takes effect on the next turn without a restart.
+- Scanning happens once at `session_start`; after editing a file run `/extra-files reload`. A running session keeps the snapshot it started with.
 - File not loaded — check in this order: is it `.md` and not a conflict copy, is it in the directory `/extra-files` reports, does its frontmatter parse, does `hosts` match this machine, and if `project: true` does the project's `extraContext.load` name its stem.
 - Nothing loads at all — check `extraContext.dir` in `~/.pi/agent/settings.json`; a wrong value points the scan at a directory that does not exist, which `/extra-files` reports.
 - Two machines share `~/.pi` through Syncthing. Never write machine-specific data into `settings.json`; put it in a file's `hosts`. Conflict copies are ignored by the scanner, so delete them instead of editing them.

@@ -15,7 +15,7 @@
 - `~/.pi` 是 Syncthing 文件夹 `pi`（`sendreceive`，与 mcr-arch 双向同步）：`settings.json` 两台机器共用一个文件。
 - 改造前有 12 个项目级 `.pi/settings.json` 在用 `extraContext`：十一个 kf 项目写 `includes: ["Java", "JB"]`（`AGENTS-Java.md`、`AGENTS-Jetbrains.md` 因此一直在注入），`VSCode` 标签没有被任何项目引用；`kf-erp-pdb` 与 `kf-erp-pdb-shopee-settlement` 另挂了一个项目根目录的 `AGENTS-individual.md`（被全局 `.gitignore_global` 忽略，两份内容 md5 相同）。
 - 早先按 `C:`、`D:` 深度 4 扫过一遍、误判成「没有任何项目设过 `includes`」——项目在 `D:/Documents/work/code/<repo>/.pi/`，深度 5，那次探针探不到。实施时按真实配置重做了迁移。
-- 注入点在 `src/extensions/extra-agents-files.ts:331`（`session_start`）与 `:335`（`before_agent_start`，每回合重读，改文件不必重启）。
+- 改造前注入点在 `src/extensions/extra-agents-files.ts:331`（`session_start` 扫描一次）与 `:335`（`before_agent_start` 只用已有快照）；改文件要 `/extra-files reload` 或新会话才生效，这一点改造后不变。
 - `/extra-files`（`:355`）约 600 行，全部在写 `settings.json`。
 - 主机代码即文件名 `AGENTS-<code>.md`，`src/extensions/host-rules.ts:36` 的 `isSafeCode` 只为防代码拼出 `..` 逃出目录。
 - 仓库公开，0 star / 0 fork。
