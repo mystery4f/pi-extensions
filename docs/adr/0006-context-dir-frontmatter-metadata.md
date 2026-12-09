@@ -13,7 +13,8 @@
 ## 事实（约束与依据）
 
 - `~/.pi` 是 Syncthing 文件夹 `pi`（`sendreceive`，与 mcr-arch 双向同步）：`settings.json` 两台机器共用一个文件。
-- 三个带标签的文件（`AGENTS-Java.md`、`AGENTS-Jetbrains.md`、`AGENTS-VSCode.md`）当前一次也没注入过：本机 `C:`、`D:` 深度 4 内没有任何项目设过 `includes`，`matches()` 对空集合恒返回 false。
+- 改造前有 12 个项目级 `.pi/settings.json` 在用 `extraContext`：十一个 kf 项目写 `includes: ["Java", "JB"]`（`AGENTS-Java.md`、`AGENTS-Jetbrains.md` 因此一直在注入），`VSCode` 标签没有被任何项目引用；`kf-erp-pdb` 与 `kf-erp-pdb-shopee-settlement` 另挂了一个项目根目录的 `AGENTS-individual.md`（被全局 `.gitignore_global` 忽略，两份内容 md5 相同）。
+- 早先按 `C:`、`D:` 深度 4 扫过一遍、误判成「没有任何项目设过 `includes`」——项目在 `D:/Documents/work/code/<repo>/.pi/`，深度 5，那次探针探不到。实施时按真实配置重做了迁移。
 - 注入点在 `src/extensions/extra-agents-files.ts:331`（`session_start`）与 `:335`（`before_agent_start`，每回合重读，改文件不必重启）。
 - `/extra-files`（`:355`）约 600 行，全部在写 `settings.json`。
 - 主机代码即文件名 `AGENTS-<code>.md`，`src/extensions/host-rules.ts:36` 的 `isSafeCode` 只为防代码拼出 `..` 逃出目录。
@@ -42,5 +43,6 @@
 ## 后果
 
 - 两台机器不再争同一个 `settings.json` 的 `hostRules`；主机信息随文件同步。
-- 三个项目文件从「从未加载」变成「项目点名才加载」，默认仍不加载——与现状一致，但机制可用。
+- 十二个项目配置一次性改写：标签名映射为文件名（`Java → java`、`JB → jetbrains`），`files` 里的项目文件收进 `context/` 并加 `project: true`（`AGENTS-individual.md` → `context/individual.md`），项目根的重复副本删除；空配置的项目删掉 `extraContext` 键。原文件备份在 `%TEMP%/extracontext-migration/`。
+- 迁移后 `kf-erp-pdb`、`kf-erp-wms` 等项目的加载集合与改造前一致（`java` + `jetbrains`/`individual` + `kf`），`vscode` 仍无项目点名。
 - `isSafeCode` 及其测试删除，`host-rules.ts` 只剩设备名归一化与 `hosts` 匹配。
