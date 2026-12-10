@@ -144,7 +144,7 @@ if (provider === "your-provider") {
 **特性**：
 
 - 📁 **目录即门** — `context/always/` 任何设备任何项目都加载，`context/project/` 只在项目点名时加载，`context/host/` 只在指定设备加载；放哪个夹子就是哪种条件
-- 🏷️ **文件自述** — `host/` 下的文件用 frontmatter 的 `hosts` 列出设备名（必填，缺了整文件跳过并在 `/extra-files` 报警）；任何文件都能写 `description: "…"` 说明自己放什么，只给人和模型看，不注入
+- 🏷️ **文件自述** — `host/` 下的文件用 frontmatter 的 `hosts` 列出设备名（必填，缺了整文件跳过并在 `/extra-files` 报警）；任何文件都能写 `description: "…"` 说明这个文件干嘛用（只写用途，别列当前内容），只给人和模型看，不注入
 - 🖥️ **按主机注入** — 同一份目录经 Syncthing 同步到多台机器，各机器只加载 `hosts` 命中自己的文件
 - 🗂️ **按项目注入** — 项目 `.pi/settings.json` 的 `extraContext.load` 点名 `project/` 下的文件名，点名了却不存在的会报出来
 - 🧹 **冲突副本免疫** — Syncthing 冲突副本（`.sync-conflict`）与临时文件（`~syncthing~`）永不注入
@@ -163,7 +163,7 @@ if (provider === "your-provider") {
 ```markdown
 ---
 hosts: [desktop-3ubepm3]
-description: "KF 公司环境：仓库卫生与单测"
+description: "KF 公司仓库的环境规则"
 ---
 
 正文才是注入的内容，frontmatter 不注入。
@@ -172,7 +172,7 @@ description: "KF 公司环境：仓库卫生与单测"
 | 字段 | 说明 |
 |---|---|
 | `hosts` | 只在这些设备加载；与 `deviceName()` 同口径比较（小写、非 `[a-z0-9._-]` 折成 `-`，`PI_DEVICE_NAME` 优先）；缺省 = 任何设备，`host/` 下必填 |
-| `description` | 必须是双引号字符串，说明这个文件放什么；`/extra-files show` 与 `context` 转储里显示，不注入提示词 |
+| `description` | 必须是双引号字符串，说明这个文件是干嘛用的——只写用途，不列当前内容（列成清单会让后来的人以为只能放这些）；`/extra-files show` 与 `context` 转储里显示，不注入提示词 |
 | 未知键 | 忽略，其它工具可以往 frontmatter 里写自己的键（`project: true` 是已退役的旧键，写了也不再生效） |
 | 写坏 | `hosts` 不是 `[a, b]` 列表、`host/` 的文件缺 `hosts`、`description` 没包双引号 → 整文件跳过并进 `/extra-files` 警告 |
 
@@ -208,6 +208,8 @@ description: "KF 公司环境：仓库卫生与单测"
 - 逐个解析 frontmatter：坏 frontmatter、`host/` 下缺 `hosts` 的文件跳过并记警告
 - 按 `hosts` 过滤；`project/` 下的文件还要被项目 `extraContext.load` 点中
 - 按「根 → project → host」分组、组内按文件名排序注入正文，frontmatter 已剥离；整块以 `//region ~/.pi/agent/context` 起、`//endregion` 收，每个文件是 `# <相对 context/ 的路径>` 段（如 `# host/kf.md`）
+
+**查看现有文件与描述**：`node skills/extra-context-files/list-context.mjs`（`--missing` 只看缺描述的，`--json` 给脚本用，`--dir <路径>` 换目录）。`host/` 缺 `hosts`、`description` 没包双引号这类会让整文件被跳过的写法，会就地标出来。
 
 `/extra-files` 不写任何配置——增删改都是直接改 Markdown；唯一例外是 `load`，它把当前项目的启用名单写回该项目自己的 `.pi/settings.json`。设计与取舍见 [ADR 0006](docs/adr/0006-context-dir-frontmatter-metadata.md)。
 

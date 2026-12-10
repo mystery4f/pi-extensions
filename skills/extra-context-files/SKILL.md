@@ -3,9 +3,9 @@ name: extra-context-files
 description: "Add, edit or debug Pi context files — context/ with always/, project/, host/ gates, extraContext.dir and /extra-files. Use when a rule file must load every session."
 metadata:
   author: mystery4f
-  version: "3.1"
+  version: "3.2"
 created: 2026-12-05T16:30
-updated: 2026-12-09T14:28
+updated: 2026-12-10T17:20
 ---
 
 # Extra Context Files
@@ -16,33 +16,43 @@ Pi loads Markdown files from one directory into the system prompt. The subdirect
 
 - Directory: `~/.pi/agent/context/`, from global `~/.pi/agent/settings.json`: `"extraContext": { "dir": "context" }`, relative to `~/.pi/agent`, `~` allowed. Omitted means `context`.
 - Three subdirectories, exactly one level deep: `always/`, `project/`, `host/`. Any other subdirectory is skipped and listed by `/extra-files show`.
+- Put a file in the narrowest gate that still covers everyone who needs it.
 - Only `.md` files, case-insensitive. Hidden files, Syncthing conflict copies (`*.sync-conflict*`) and Syncthing temp files (`~syncthing~*`) are never scanned.
 - File names are free. The name without `.md` is the stem, and the stem is exactly what a project lists in `extraContext.load`.
 
 ## The directory decides the gate
 
-| Path | Loads when |
-|---|---|
-| `always/<stem>.md` | always — every machine, every project |
-| `project/<stem>.md` | the project's `.pi/settings.json` lists `<stem>` |
-| `host/<stem>.md` | frontmatter `hosts` matches this machine (required in this subdirectory) |
+| Path | What belongs here | Loads when |
+|---|---|---|
+| `always/<stem>.md` | rules the model must follow in every session, in every project, on every machine | always |
+| `project/<stem>.md` | stack or repo conventions that matter only inside the repositories that ask for them | the project's `.pi/settings.json` lists `<stem>` |
+| `host/<stem>.md` | facts true only on named machines — paths, services, hardware, local quirks | frontmatter `hosts` matches this machine (required in this subdirectory) |
 
 A stray `.md` directly under `context/` loads like `always/`; that is legacy layout compatibility, not a place to put new files.
+
+## List what exists before adding
+
+`skills/extra-context-files/list-context.mjs` prints every context file with its gate and description, so a new file does not duplicate an existing topic:
+
+```bash
+node ~/.pi/agent/git/github.com/mystery4f/pi-extensions/skills/extra-context-files/list-context.mjs
+```
+
+Run it before creating a file and again after editing one. `--missing` lists only files without a description, `--json` is for scripts, `--dir <path>` scans another directory. Files under `host/` without `hosts` and files without `description` are flagged in place.
 
 ## Frontmatter
 
 ```markdown
-```markdown
 ---
 hosts: [desktop-3ubepm3, mcr-arch]
-description: "What this file holds"
+description: "Company KF environment rules"
 ---
 
 正文…
 ```
 
 - `hosts` — load only on these machines. Compared after the same normalization `deviceName()` applies (lowercase, unsafe characters become `-`); `PI_DEVICE_NAME` wins over the OS name. Omitted means every machine; **required** under `host/`.
-- `description` — a double-quoted one-liner saying what the file holds. Shown by `/extra-files show` and in the `context` dump; never injected into the prompt. It exists for the human and the model adding content later, so keep it about *what belongs here*.
+- `description` — a double-quoted one-liner saying what the file is **for**. Never an inventory of what it currently contains: a list makes a later reader believe nothing else belongs there. Shown by `/extra-files show` and in the `context` dump; never injected.
 - `project: true` is retired and ignored — the `project/` subdirectory carries that gate now.
 - Unsupported syntax: block lists, nested maps, multi-line values. A value must be a one-line `[a, b]` list. Unknown keys are ignored, so other tools may keep their own keys here.
 - Frontmatter is stripped before injection. The whole set is appended as one block between `//region ~/.pi/agent/context` and `//endregion`; each file inside is a `# <relative path>` section — `# host/kf.md`, `# project/java.md`, `# always/<name>.md`.
