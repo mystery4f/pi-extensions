@@ -1,6 +1,6 @@
 ---
 name: extra-context-files
-description: Add, edit or debug Pi's extra prompt context files — ~/.pi/agent/context/ with its always/, project/ and host/ subdirectories, the host frontmatter gate, the project-side extraContext.load list, the extraContext.dir key and /extra-files. Use when adding a rule file that must apply every session, gating one to a machine or a project, moving or renaming a context file, or working out why a context file is not loaded.
+description: "Add, edit or debug Pi context files — context/ with always/, project/, host/ gates, extraContext.dir and /extra-files. Use when a rule file must load every session."
 metadata:
   author: mystery4f
   version: "3.1"
@@ -32,18 +32,21 @@ A stray `.md` directly under `context/` loads like `always/`; that is legacy lay
 ## Frontmatter
 
 ```markdown
+```markdown
 ---
 hosts: [desktop-3ubepm3, mcr-arch]
+description: "What this file holds"
 ---
 
 正文…
 ```
 
 - `hosts` — load only on these machines. Compared after the same normalization `deviceName()` applies (lowercase, unsafe characters become `-`); `PI_DEVICE_NAME` wins over the OS name. Omitted means every machine; **required** under `host/`.
+- `description` — a double-quoted one-liner saying what the file holds. Shown by `/extra-files show` and in the `context` dump; never injected into the prompt. It exists for the human and the model adding content later, so keep it about *what belongs here*.
 - `project: true` is retired and ignored — the `project/` subdirectory carries that gate now.
 - Unsupported syntax: block lists, nested maps, multi-line values. A value must be a one-line `[a, b]` list. Unknown keys are ignored, so other tools may keep their own keys here.
 - Frontmatter is stripped before injection. The whole set is appended as one block between `//region ~/.pi/agent/context` and `//endregion`; each file inside is a `# <relative path>` section — `# host/kf.md`, `# project/java.md`, `# always/<name>.md`.
-- A malformed file — `hosts: pc` without brackets, or a `host/` file with no `hosts` — is skipped whole and shows up in `/extra-files` as a warning. It never blocks startup and is never guessed.
+- A malformed file — `hosts: pc` without brackets, `description` without double quotes, or a `host/` file with no `hosts` — is skipped whole and shows up in `/extra-files` as a warning. It never blocks startup and is never guessed.
 
 ## Gate a file to a project
 
@@ -62,7 +65,7 @@ Project `.pi/settings.json`:
 
 ## Add or change a file
 
-- Write the file into one of the three subdirectories. Add frontmatter only when it is a `host/` file (it needs `hosts`).
+- Write the file into one of the three subdirectories. Frontmatter is optional: `hosts` is required under `host/`, and `description` is worth adding everywhere (double-quoted, not injected).
 - Start the body at `##`, never `#`: the injected block already heads each file with `# <relative path>`, so a body `#` produces a second top-level title.
 - To change a gate, move the file into another subdirectory (or edit its `hosts` in `host/`). To delete a rule, delete the file — nothing lists it, so nothing is left behind.
 - To make a project file load in one more project, run `/extra-files load` in that project: it lists every stem under `project/` and toggles which ones the project's `.pi/settings.json` `extraContext.load` names. You can also edit that file by hand; nothing in `~/.pi/agent` changes.

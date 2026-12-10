@@ -144,7 +144,7 @@ if (provider === "your-provider") {
 **特性**：
 
 - 📁 **目录即门** — `context/always/` 任何设备任何项目都加载，`context/project/` 只在项目点名时加载，`context/host/` 只在指定设备加载；放哪个夹子就是哪种条件
-- 🏷️ **文件自述** — `host/` 下的文件用 frontmatter 的 `hosts` 列出设备名（必填，缺了整文件跳过并在 `/extra-files` 报警）
+- 🏷️ **文件自述** — `host/` 下的文件用 frontmatter 的 `hosts` 列出设备名（必填，缺了整文件跳过并在 `/extra-files` 报警）；任何文件都能写 `description: "…"` 说明自己放什么，只给人和模型看，不注入
 - 🖥️ **按主机注入** — 同一份目录经 Syncthing 同步到多台机器，各机器只加载 `hosts` 命中自己的文件
 - 🗂️ **按项目注入** — 项目 `.pi/settings.json` 的 `extraContext.load` 点名 `project/` 下的文件名，点名了却不存在的会报出来
 - 🧹 **冲突副本免疫** — Syncthing 冲突副本（`.sync-conflict`）与临时文件（`~syncthing~`）永不注入
@@ -160,8 +160,10 @@ if (provider === "your-provider") {
 | `host/<名字>.md` | 只在这些设备加载，frontmatter 的 `hosts` 必填 |
 
 ```markdown
+```markdown
 ---
 hosts: [desktop-3ubepm3]
+description: "KF 公司环境：仓库卫生与单测"
 ---
 
 正文才是注入的内容，frontmatter 不注入。
@@ -170,8 +172,9 @@ hosts: [desktop-3ubepm3]
 | 字段 | 说明 |
 |---|---|
 | `hosts` | 只在这些设备加载；与 `deviceName()` 同口径比较（小写、非 `[a-z0-9._-]` 折成 `-`，`PI_DEVICE_NAME` 优先）；缺省 = 任何设备，`host/` 下必填 |
+| `description` | 必须是双引号字符串，说明这个文件放什么；`/extra-files show` 与 `context` 转储里显示，不注入提示词 |
 | 未知键 | 忽略，其它工具可以往 frontmatter 里写自己的键（`project: true` 是已退役的旧键，写了也不再生效） |
-| 写坏 | `hosts` 不是 `[a, b]` 列表、`host/` 的文件缺 `hosts` → 整文件跳过并进 `/extra-files` 警告 |
+| 写坏 | `hosts` 不是 `[a, b]` 列表、`host/` 的文件缺 `hosts`、`description` 没包双引号 → 整文件跳过并进 `/extra-files` 警告 |
 
 根目录下散放的 `.md` 按「总是加载」处理，只为兼容旧布局；新文件一律进三个子目录，其它子目录不扫描（`/extra-files` 会列出来提示放错了）。
 

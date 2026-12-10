@@ -12,10 +12,11 @@
  * 根目录下的 `.md` 也按「任何设备、任何项目」加载（兼容旧布局），新文件一律进三个子目录；
  * `always`、`project`、`host` 之外的子目录不扫描，在 `/extra-files show` 里列一行。
  *
- * frontmatter 只认 `hosts` 一个键，正文才是注入的内容：
+ * frontmatter 认 `hosts` 与 `description` 两个键，正文才是注入的内容：
  *
  *   ---
- *   hosts: [desktop-3ubepm3]   # 只在这些设备加载；缺省任何设备
+ *   hosts: [desktop-3ubepm3]        # 只在这些设备加载；缺省任何设备（host/ 下必填）
+ *   description: "这个文件放什么"    # 双引号字符串，只给人和模型维护时看，不注入
  *   ---
  *
  * 写坏 = 整文件跳过并进警告列表。
@@ -58,6 +59,8 @@ interface ExtraFile {
 	content: string;
 	/** 命中的主机列表；null = 不按设备过滤。写进 `context` 转储的来源表。 */
 	hosts: string[] | null;
+	/** frontmatter 的 description，只给人和模型维护时看，不注入。 */
+	description: string | null;
 }
 
 interface ContextSnapshot {
@@ -165,6 +168,7 @@ function collect(cwd: string): ContextSnapshot {
 		relativePath: entry.relativePath,
 		content: entry.body,
 		hosts: entry.hosts,
+		description: entry.description,
 	}));
 
 	const projectStems = [...new Set(entries.filter((entry) => entry.group === "project").map((entry) => entry.stem))].sort((left, right) =>
@@ -306,7 +310,7 @@ export default function extraAgentsFilesExtension(pi: ExtensionAPI) {
 		}
 
 		const prefix = path.basename(snapshot.dir);
-		const list = snapshot.files.map((file) => `  • ${prefix}/${file.relativePath}`).join("\n");
+		const list = snapshot.files.map((file) => `  • ${prefix}/${file.relativePath}${file.description ? ` — ${file.description}` : ""}`).join("\n");
 		ctx.ui.notify(`[extra-files] 已加载 ${snapshot.files.length} 个:\n${list}\n${where}${ignored}${warnings}`, level);
 	}
 	/** 把当前注入原文与来源写到 `<cwd>/.tmp/context.md`，供人工对照调试。 */

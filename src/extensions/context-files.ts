@@ -9,10 +9,11 @@
  *
  * 根目录下散放的 `.md` 也按「总是加载」处理，只为兼容旧布局。
  *
- * frontmatter 只剩一个键：
+ * frontmatter 认两个键：
  *
  *   ---
- *   hosts: [desktop-3ubepm3, mcr-arch]
+ *   hosts: [desktop-3ubepm3, mcr-arch]      # host/ 下必填；缺省任何设备
+ *   description: "这个文件放什么"            # 双引号字符串，只给人和模型维护时看，不注入
  *   ---
  *
  * 不做通用 YAML：只认 `key: value` 单行，值要么是 `[a, b]` 形式，要么是 true/false。
@@ -34,6 +35,8 @@ export interface ContextFileEntry {
 	body: string;
 	/** 只在这些设备加载；null = 任何设备。 */
 	hosts: string[] | null;
+	/** frontmatter 里 `description: "..."` 的内容；只给人和模型看，不注入。 */
+	description: string | null;
 }
 
 export type ParseResult = { ok: true; entry: ContextFileEntry } | { ok: false; warning: string };
@@ -77,6 +80,7 @@ export function parseContextFile(relativePath: string, raw: string): ParseResult
 	const stem = stemOf(name);
 	const front = splitFrontmatter(raw);
 	let hosts: string[] | null = null;
+	let description: string | null = null;
 
 	if (front) {
 		for (const line of front.raw.split("\n")) {
@@ -96,6 +100,12 @@ export function parseContextFile(relativePath: string, raw: string): ParseResult
 				}
 				hosts = list;
 			}
+
+			if (key === "description") {
+				const quoted = /^"([^"]*)"$/.exec(value);
+				if (quoted === null) return { ok: false, warning: `${relativePath}: description 必须是双引号字符串，如 "项目 Java 约定"` };
+				description = quoted[1];
+			}
 		}
 	}
 
@@ -103,7 +113,7 @@ export function parseContextFile(relativePath: string, raw: string): ParseResult
 		return { ok: false, warning: `${relativePath}: host/ 下的文件必须写 hosts` };
 	}
 
-	return { ok: true, entry: { relativePath, group, stem, body: (front ? front.body : raw).trim(), hosts } };
+	return { ok: true, entry: { relativePath, group, stem, body: (front ? front.body : raw).trim(), hosts, description } };
 }
 
 /**
@@ -144,7 +154,7 @@ export function composeContextBlock(files: readonly { relativePath: string; cont
 
 export interface ContextDumpInput {
 	/** 与 `composeContextBlock` 同一批条目，顺序即注入顺序。 */
-	files: readonly { relativePath: string; content: string; hosts: string[] | null }[];
+	files: readonly { relativePath: string; content: string; hosts: string[] | null; description: string | null }[];
 	/** 目录的显示写法，如 `~/.pi/agent/context`。 */
 	dirLabel: string;
 	cwd: string;
@@ -173,8 +183,8 @@ export function composeContextDump(input: ContextDumpInput): string {
 		"",
 		"## 文件来源",
 		"",
-		"| 段标题 | 来源 | 生效条件 |",
-		"|---|---|---|",
+		"| 段标题 | 描述 | 来源 | 生效条件 |",
+		"|---|---|---|---|",
 	];
 
 	for (const file of input.files) {
@@ -182,7 +192,8 @@ export function composeContextDump(input: ContextDumpInput): string {
 		const name = file.relativePath.split("/").pop() ?? file.relativePath;
 		const stem = stemOf(name);
 		const gate = file.hosts !== null ? `hosts: [${file.hosts.join(", ")}]` : group === "project" ? `load: ${stem}` : "总是加载";
-		lines.push(`| ${file.relativePath} | ${input.dirLabel}/${file.relativePath} | ${gate} |`);
+		const description = (file.description ?? "").replace(/\|/g, "\\|");
+		lines.push(`| ${file.relativePath} | ${description} | ${input.dirLabel}/${file.relativePath} | ${gate} |`);
 	}
 
 	lines.push("", "## 警告", "", input.warnings.length > 0 ? input.warnings.map((line) => `- ${line}`).join("\n") : "无");

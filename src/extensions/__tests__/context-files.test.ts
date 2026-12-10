@@ -27,6 +27,7 @@ const entry = (relativePath: string, extra: Partial<ContextFileEntry> = {}): Con
 		stem: stemOf(name),
 		body: `body of ${relativePath}`,
 		hosts: null,
+		description: null,
 		...extra,
 	};
 };
@@ -81,6 +82,7 @@ describe("parseContextFile", () => {
 			stem: "plain",
 			body: "# 标题\n\n正文",
 			hosts: null,
+			description: null,
 		});
 	});
 
@@ -127,6 +129,21 @@ describe("parseContextFile", () => {
 		assert.equal(parsed.ok, true);
 		if (!parsed.ok) return;
 		assert.deepEqual(parsed.entry.hosts, ["desktop-3ubepm3"]);
+	});
+
+	test("keeps a quoted description out of the injected body", () => {
+		const parsed = parseContextFile("project/java.md", '---\ndescription: "Java 约定"\n---\n正文\n');
+		assert.equal(parsed.ok, true);
+		if (!parsed.ok) return;
+		assert.equal(parsed.entry.description, "Java 约定");
+		assert.equal(parsed.entry.body, "正文");
+	});
+
+	test("a description without double quotes skips the whole file", () => {
+		const parsed = parseContextFile("project/java.md", '---\ndescription: Java 约定\n---\n正文\n');
+		assert.equal(parsed.ok, false);
+		if (parsed.ok) return;
+		assert.match(parsed.warning, /description 必须是双引号字符串/);
 	});
 
 	test("a malformed gate skips the whole file, never guesses", () => {
@@ -204,8 +221,8 @@ describe("composeContextDump", () => {
 	test("starts with the injected block, then the source table and warnings", () => {
 		const dump = composeContextDump({
 			files: [
-				{ relativePath: "host/kf.md", content: "KF", hosts: ["desktop-3ubepm3"] },
-				{ relativePath: "project/java.md", content: "Java", hosts: null },
+				{ relativePath: "host/kf.md", content: "KF", hosts: ["desktop-3ubepm3"], description: "KF 规则" },
+				{ relativePath: "project/java.md", content: "Java", hosts: null, description: null },
 			],
 			dirLabel: "~/.pi/agent/context",
 			cwd: "D:/code/p",
@@ -216,14 +233,14 @@ describe("composeContextDump", () => {
 		});
 		assert.match(dump, /^# extra-files context\n\n生成时间: 2026-12-09T00:00:00.000Z\ncwd: D:\/code\/p\ndevice: desktop-3ubepm3\n/);
 		assert.match(dump, /\n点名表: \[java\]\n\n## 注入原文\n\n\/\/region ~\/.pi\/agent\/context\n# host\/kf\.md\n/);
-		assert.match(dump, /\| host\/kf\.md \| ~\/.pi\/agent\/context\/host\/kf\.md \| hosts: \[desktop-3ubepm3\] \|/);
-		assert.match(dump, /\| project\/java\.md \| ~\/.pi\/agent\/context\/project\/java\.md \| load: java \|/);
+		assert.match(dump, /\| host\/kf\.md \| KF 规则 \| ~\/.pi\/agent\/context\/host\/kf\.md \| hosts: \[desktop-3ubepm3\] \|/);
+		assert.match(dump, /\| project\/java\.md \|  \| ~\/.pi\/agent\/context\/project\/java\.md \| load: java \|/);
 		assert.match(dump, /\n## 警告\n\n无\n$/);
 	});
 
 	test("lists warnings one per line when there are any", () => {
 		const dump = composeContextDump({
-			files: [{ relativePath: "host/kf.md", content: "KF", hosts: ["pc"] }],
+			files: [{ relativePath: "host/kf.md", content: "KF", hosts: ["pc"], description: null }],
 			dirLabel: "~/.pi/agent/context",
 			cwd: "D:/code/p",
 			device: "pc",

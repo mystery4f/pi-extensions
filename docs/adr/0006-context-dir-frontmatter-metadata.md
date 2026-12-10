@@ -52,7 +52,7 @@
 首版把「总是/项目/主机」三档全压在 frontmatter 里，实施当天用户要求改成目录表达，`project: true` 退役：
 
 - **`context/<组>/<名字>.md`** 三个固定子目录决定门：`always/` 任何设备任何项目、`project/` 项目点名、`host/` 按 `hosts` 设备过滤。根目录散放的 `.md` 仍按 `always` 处理，仅为兼容旧布局；其它子目录不扫描，由 `/extra-files show` 列出提示放错。
-- **frontmatter 只剩 `hosts`**，且在 `host/` 下必填——缺了整文件跳过并警告；`project: true` 写了也被忽略。
+- **frontmatter 认两个键**：`hosts`（`host/` 下必填，缺了整文件跳过并警告）与 `description`（双引号字符串，只给人和模型维护时看，不注入）；`project: true` 写了也被忽略。
 - **项目点名只写文件名**（`load: ["java"]`）：所有点名都指向 `project/`，前缀是冗余的；点名了但找不到文件的进警告列表。
 - **注入顺序**改为「根 → `project/` → `host/`」，组内按文件名。`selectContextFiles` 的过滤逻辑不变：主机门优先，`project/` 文件还要被点名。
 - 实盘迁移：`kf.md`、`niri.md` → `host/`；`java.md`、`jetbrains.md`、`vscode.md`、`individual.md` → `project/` 并删掉文件内的 `project: true`；11 个项目配置的 `load` 值保持裸文件名。
