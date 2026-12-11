@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "vaultId": "203d0510-7487-4123-a8de-9dd0e60265c1",
+  "qmdVersion": "2.8.3",
+  "models": {
+    "embed": "hf:ggml-org/embeddinggemma-300M-GGUF/embeddinggemma-300M-Q8_0.gguf",
+    "generate": "hf:tobil/qmd-query-expansion-1.7B-gguf/qmd-query-expansion-1.7B-q4_k_m.gguf",
+    "rerank": "hf:ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF/qwen3-reranker-0.6b-q8_0.gguf"
+  },
+  "manifestHash": "d02d80b3e81f91462cfadb9f7bd36515a487ad604765d939b215e2d4a72a2d8d",
+  "indexedAt": "2026-12-11T09:29:40.831Z",
+  "status": {
+    "totalDocuments": 1,
+    "canonicalDocuments": 1,
+    "evidenceDocuments": 0,
+    "needsEmbedding": 1,
+    "hasVectorIndex": false
+  }
+}
