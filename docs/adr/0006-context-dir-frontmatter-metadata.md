@@ -57,3 +57,9 @@
 - **注入顺序**改为「根 → `project/` → `host/`」，组内按文件名。`selectContextFiles` 的过滤逻辑不变：主机门优先，`project/` 文件还要被点名。
 - 实盘迁移：`kf.md`、`niri.md` → `host/`；`java.md`、`jetbrains.md`、`vscode.md`、`individual.md` → `project/` 并删掉文件内的 `project: true`；11 个项目配置的 `load` 值保持裸文件名。
 - 证据：`tsx --test src/extensions/__tests__/context-files.test.ts` 19 项通过；探针按真实目录跑 `kf-erp-pdb`（`individual` + `java` + `kf`）、`kf-erp-wms`（`java` + `jetbrains` + `kf`）、`oh-my-dota2`（只有 `kf`），零警告。
+
+## 修订 2026-12-11 — 标记换成 XML 标签、插到 AGENTS.md 之后
+
+- **包裹标记**改为 `<extra-context dir="~/.pi/agent/context">` … `</extra-context>`（原 `//region` / `//endregion`）：标签自带目录属性，不靠注释语法区分。
+- **注入位置**改为紧跟 `~/.pi/agent/AGENTS.md` 的 `</project_instructions>` 之后（找不到该文件时退回 `</project_context>` 之后），而不是拼在整段系统提示词末尾（原实现落在 `<memory_index>` 之后）。`before_agent_start` 里用 `insertAfterProjectContext()` 在渲染后的 prompt 字符串上做插入；再找不到就追加到末尾。
+- 证据：`npx tsc --noEmit` 退出 0；`src/extensions/__tests__/context-files.test.ts` 27 项通过（含新增 `insertAfterProjectContext` 三条）。

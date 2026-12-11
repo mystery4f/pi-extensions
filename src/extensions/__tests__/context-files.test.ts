@@ -11,6 +11,7 @@ import {
 	composeContextBlock,
 	composeContextDump,
 	groupOf,
+	insertAfterProjectContext,
 	isScannableName,
 	parseContextFile,
 	selectContextFiles,
@@ -205,7 +206,7 @@ describe("selectContextFiles", () => {
 });
 
 describe("composeContextBlock", () => {
-	test("wraps every section between region markers; headings are relative to context/", () => {
+	test("wraps every section in an extra-context tag; headings are relative to context/", () => {
 		const block = composeContextBlock(
 			[
 				{ relativePath: "host/kf.md", content: "KF" },
@@ -213,7 +214,50 @@ describe("composeContextBlock", () => {
 			],
 			"~/.pi/agent/context",
 		);
-		assert.equal(block, "//region ~/.pi/agent/context\n# host/kf.md\n\nKF\n# project/java.md\n\nJava\n//endregion");
+		assert.equal(block, '<extra-context dir="~/.pi/agent/context">\n\n# host/kf.md\n\nKF\n\n# project/java.md\n\nJava\n\n</extra-context>');
+	});
+});
+
+describe("insertAfterProjectContext", () => {
+	test("inserts the block right after the global agent AGENTS.md block", () => {
+		const prompt = [
+			"before",
+			"<project_context>",
+			'<project_instructions path="C:/Users/Administrator/.pi/agent/AGENTS.md">',
+			"global",
+			"</project_instructions>",
+			'<project_instructions path="C:/repo/AGENTS.md">',
+			"repo",
+			"</project_instructions>",
+			"</project_context>",
+			"after",
+		].join("\n");
+		const expected = [
+			"before",
+			"<project_context>",
+			'<project_instructions path="C:/Users/Administrator/.pi/agent/AGENTS.md">',
+			"global",
+			"</project_instructions>",
+			"<extra-context/>",
+			'<project_instructions path="C:/repo/AGENTS.md">',
+			"repo",
+			"</project_instructions>",
+			"</project_context>",
+			"after",
+		].join("\n");
+		assert.equal(insertAfterProjectContext(prompt, "<extra-context/>"), expected);
+	});
+
+	test("falls back to the end of project_context when the global file is absent", () => {
+		const prompt = "before\n<project_context>\n<project_instructions path=\"x\">rules</project_instructions>\n</project_context>\nafter";
+		assert.equal(
+			insertAfterProjectContext(prompt, "<extra-context/>"),
+			'before\n<project_context>\n<project_instructions path="x">rules</project_instructions>\n</project_context>\n<extra-context/>\nafter',
+		);
+	});
+
+	test("appends when there is no project_context section", () => {
+		assert.equal(insertAfterProjectContext("base", "<extra-context/>"), "base\n<extra-context/>");
 	});
 });
 
@@ -232,7 +276,7 @@ describe("composeContextDump", () => {
 			generatedAt: "2026-12-09T00:00:00.000Z",
 		});
 		assert.match(dump, /^# extra-files context\n\n生成时间: 2026-12-09T00:00:00.000Z\ncwd: D:\/code\/p\ndevice: desktop-3ubepm3\n/);
-		assert.match(dump, /\n点名表: \[java\]\n\n## 注入原文\n\n\/\/region ~\/.pi\/agent\/context\n# host\/kf\.md\n/);
+		assert.match(dump, /\n点名表: \[java\]\n\n## 注入原文\n\n<extra-context dir="~\/.pi\/agent\/context">\n\n# host\/kf\.md\n/);
 		assert.match(dump, /\| host\/kf\.md \| KF 规则 \| ~\/.pi\/agent\/context\/host\/kf\.md \| hosts: \[desktop-3ubepm3\] \|/);
 		assert.match(dump, /\| project\/java\.md \|  \| ~\/.pi\/agent\/context\/project\/java\.md \| load: java \|/);
 		assert.match(dump, /\n## 警告\n\n无\n$/);
