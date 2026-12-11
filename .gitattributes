@@ -1,0 +1,31 @@
+# Line endings: LF in the index and in every worktree, whatever the platform's
+# core.autocrlf says. Without this a Windows checkout turns CRLF and prettier's
+# LF check fails every file.
+* text=auto eol=lf
+
+# Windows-only scripts keep their native line endings.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binaries: never convert, never diff as text.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.eot binary
+*.zip binary
+*.gz binary
+*.tar binary
+*.7z binary
+*.exe binary
+*.dll binary
+*.so binary
+*.dylib binary
+*.node binary
+*.wasm binary
+*.sqlite binary
