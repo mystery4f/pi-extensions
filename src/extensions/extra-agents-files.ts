@@ -36,7 +36,13 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import type { ExtensionAPI, ExtensionCommandContext, Theme } from "@earendil-works/pi-coding-agent";
-import { Key, matchesKey, truncateToWidth, visibleWidth, type Component } from "@earendil-works/pi-tui";
+import {
+	Key,
+	matchesKey,
+	truncateToWidth,
+	visibleWidth,
+	type Component,
+} from "@earendil-works/pi-tui";
 
 import {
 	composeContextBlock,
@@ -84,7 +90,9 @@ function contextLabel(dir: string): string {
 	const slash = (value: string) => value.split(path.sep).join("/");
 	const home = slash(os.homedir());
 	const target = slash(dir);
-	return target === home || target.startsWith(`${home}/`) ? `~${target.slice(home.length)}` : target;
+	return target === home || target.startsWith(`${home}/`)
+		? `~${target.slice(home.length)}`
+		: target;
 }
 function contextDir(raw: JsonObject | null): string {
 	const value = extraContext(raw)?.dir;
@@ -97,7 +105,10 @@ function contextDir(raw: JsonObject | null): string {
 function projectLoad(cwd: string): string[] {
 	const load = extraContext(readSettings(path.join(cwd, ".pi", "settings.json")))?.load;
 	if (!Array.isArray(load)) return [];
-	return load.filter((name): name is string => typeof name === "string").map((name) => name.trim()).filter(Boolean);
+	return load
+		.filter((name): name is string => typeof name === "string")
+		.map((name) => name.trim())
+		.filter(Boolean);
 }
 
 const GROUP_DIRS = ["always", "project", "host"];
@@ -141,7 +152,13 @@ function collect(cwd: string): ContextSnapshot {
 	try {
 		layout = listContextFiles(dir);
 	} catch {
-		return { files: [], warnings: [`上下文目录不存在：${dir}`], ignoredDirs: [], projectStems: [], dir };
+		return {
+			files: [],
+			warnings: [`上下文目录不存在：${dir}`],
+			ignoredDirs: [],
+			projectStems: [],
+			dir,
+		};
 	}
 
 	const warnings: string[] = [];
@@ -172,11 +189,17 @@ function collect(cwd: string): ContextSnapshot {
 		description: entry.description,
 	}));
 
-	const projectStems = [...new Set(entries.filter((entry) => entry.group === "project").map((entry) => entry.stem))].sort((left, right) =>
-		left.toLowerCase().localeCompare(right.toLowerCase()),
-	);
+	const projectStems = [
+		...new Set(entries.filter((entry) => entry.group === "project").map((entry) => entry.stem)),
+	].sort((left, right) => left.toLowerCase().localeCompare(right.toLowerCase()));
 
-	return { files, warnings: [...warnings, ...selected.warnings], ignoredDirs: layout.ignoredDirs, projectStems, dir };
+	return {
+		files,
+		warnings: [...warnings, ...selected.warnings],
+		ignoredDirs: layout.ignoredDirs,
+		projectStems,
+		dir,
+	};
 }
 
 /**
@@ -205,7 +228,9 @@ class ProjectStemChecklist implements Component {
 		const renderWidth = Math.max(1, width);
 		const lines: string[] = [];
 		lines.push(this.theme.fg("border", "─".repeat(renderWidth)));
-		lines.push(this.theme.fg("accent", truncateToWidth("这个项目要启用哪些上下文文件？", renderWidth)));
+		lines.push(
+			this.theme.fg("accent", truncateToWidth("这个项目要启用哪些上下文文件？", renderWidth)),
+		);
 		lines.push("");
 		for (let i = 0; i < this.stems.length; i++) {
 			const stem = this.stems[i];
@@ -214,12 +239,22 @@ class ProjectStemChecklist implements Component {
 			const prefix = `${cursorMark} ${checkbox} `;
 			const visibleStem = truncateToWidth(stem, Math.max(1, renderWidth - visibleWidth(prefix)));
 			const label = this.theme.fg(this.checked.has(stem) ? "success" : "text", visibleStem);
-			const pad = " ".repeat(Math.max(0, renderWidth - visibleWidth(prefix) - visibleWidth(visibleStem)));
+			const pad = " ".repeat(
+				Math.max(0, renderWidth - visibleWidth(prefix) - visibleWidth(visibleStem)),
+			);
 			const row = `${prefix}${label}${pad}`;
 			lines.push(i === this.cursor ? this.theme.bg("selectedBg", row) : row);
 		}
 		lines.push("");
-		lines.push(this.theme.fg("dim", truncateToWidth(`↑↓ 移动 · 空格切换 · 回车保存 · Esc 取消（已选 ${this.checked.size} 项）`, renderWidth)));
+		lines.push(
+			this.theme.fg(
+				"dim",
+				truncateToWidth(
+					`↑↓ 移动 · 空格切换 · 回车保存 · Esc 取消（已选 ${this.checked.size} 项）`,
+					renderWidth,
+				),
+			),
+		);
 		lines.push(this.theme.fg("border", "─".repeat(renderWidth)));
 		this.cachedLines = lines;
 		return lines;
@@ -250,7 +285,13 @@ class ProjectStemChecklist implements Component {
 }
 
 export default function extraAgentsFilesExtension(pi: ExtensionAPI) {
-	let snapshot: ContextSnapshot = { files: [], warnings: [], ignoredDirs: [], projectStems: [], dir: "" };
+	let snapshot: ContextSnapshot = {
+		files: [],
+		warnings: [],
+		ignoredDirs: [],
+		projectStems: [],
+		dir: "",
+	};
 	/** 本轮注入位置是否退回了前插；只给 `/extra-files show` 看。 */
 	let placementWarning: string | undefined;
 
@@ -266,8 +307,15 @@ export default function extraAgentsFilesExtension(pi: ExtensionAPI) {
 		if (snapshot.files.length === 0) return;
 
 		const block = composeContextBlock(snapshot.files, contextLabel(snapshot.dir));
-		const placed = placeAfterGlobalAgents(event.systemPrompt, block, path.join(AGENT_DIR, "AGENTS.md"));
-		placementWarning = placed === undefined ? `没在提示词里找到全局 AGENTS.md（${path.join(AGENT_DIR, "AGENTS.md")}），已退回整份提示词最前面` : undefined;
+		const placed = placeAfterGlobalAgents(
+			event.systemPrompt,
+			block,
+			path.join(AGENT_DIR, "AGENTS.md"),
+		);
+		placementWarning =
+			placed === undefined
+				? `没在提示词里找到全局 AGENTS.md（${path.join(AGENT_DIR, "AGENTS.md")}），已退回整份提示词最前面`
+				: undefined;
 		return { systemPrompt: placed ?? `${block}\n\n${event.systemPrompt}` };
 	});
 
@@ -281,7 +329,9 @@ export default function extraAgentsFilesExtension(pi: ExtensionAPI) {
 				{ label: "reload", desc: "重新扫描" },
 			];
 			const matched = subs.filter((sub) => sub.label.startsWith(prefix));
-			return matched.length > 0 ? matched.map((sub) => ({ value: sub.label, label: sub.label, description: sub.desc })) : null;
+			return matched.length > 0
+				? matched.map((sub) => ({ value: sub.label, label: sub.label, description: sub.desc }))
+				: null;
 		},
 		handler: async (args: string, ctx: ExtensionCommandContext) => {
 			const sub = args.trim().split(/\s+/)[0]?.toLowerCase() || "";
@@ -317,8 +367,16 @@ export default function extraAgentsFilesExtension(pi: ExtensionAPI) {
 		}
 
 		const prefix = path.basename(snapshot.dir);
-		const list = snapshot.files.map((file) => `  • ${prefix}/${file.relativePath}${file.description ? ` — ${file.description}` : ""}`).join("\n");
-		ctx.ui.notify(`[extra-files] 已加载 ${snapshot.files.length} 个:\n${list}\n${where}${ignored}${warnings}`, level);
+		const list = snapshot.files
+			.map(
+				(file) =>
+					`  • ${prefix}/${file.relativePath}${file.description ? ` — ${file.description}` : ""}`,
+			)
+			.join("\n");
+		ctx.ui.notify(
+			`[extra-files] 已加载 ${snapshot.files.length} 个:\n${list}\n${where}${ignored}${warnings}`,
+			level,
+		);
 	}
 	/** 把当前注入原文与来源写到 `<cwd>/.tmp/context.md`，供人工对照调试。 */
 	function cmdContext(ctx: ExtensionCommandContext) {
@@ -369,7 +427,10 @@ export default function extraAgentsFilesExtension(pi: ExtensionAPI) {
 			return;
 		}
 		reload(ctx.cwd);
-		ctx.ui.notify(`[extra-files] ✅ 已保存项目点名表：${load.length > 0 ? load.join(", ") : "（空）"}\n  ${projectSettingsPath}`, "info");
+		ctx.ui.notify(
+			`[extra-files] ✅ 已保存项目点名表：${load.length > 0 ? load.join(", ") : "（空）"}\n  ${projectSettingsPath}`,
+			"info",
+		);
 	}
 
 	/** 让用户勾选 `context/project/` 下的文件并写回当前项目的 `extraContext.load`。 */
@@ -387,10 +448,14 @@ export default function extraAgentsFilesExtension(pi: ExtensionAPI) {
 			return;
 		}
 
-		const chosen = await ctx.ui.custom<Set<string> | undefined>((tui, theme, _keybindings, done) => {
-			const checked = new Set(projectLoad(ctx.cwd));
-			return new ProjectStemChecklist(snapshot.projectStems, checked, theme, done, () => tui.requestRender());
-		});
+		const chosen = await ctx.ui.custom<Set<string> | undefined>(
+			(tui, theme, _keybindings, done) => {
+				const checked = new Set(projectLoad(ctx.cwd));
+				return new ProjectStemChecklist(snapshot.projectStems, checked, theme, done, () =>
+					tui.requestRender(),
+				);
+			},
+		);
 
 		if (chosen === undefined) {
 			ctx.ui.notify("[extra-files] 已取消，未做任何修改", "info");
@@ -399,5 +464,4 @@ export default function extraAgentsFilesExtension(pi: ExtensionAPI) {
 
 		await saveProjectLoad(ctx, projectSettingsPath, settings, [...chosen].sort());
 	}
-
 }

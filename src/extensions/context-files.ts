@@ -74,7 +74,11 @@ export function groupOf(relativePath: string): ContextGroup | null {
 
 export function parseContextFile(relativePath: string, raw: string): ParseResult {
 	const group = groupOf(relativePath);
-	if (group === null) return { ok: false, warning: `${relativePath}: 不认识的子目录（只认 always/、project/ 与 host/）` };
+	if (group === null)
+		return {
+			ok: false,
+			warning: `${relativePath}: 不认识的子目录（只认 always/、project/ 与 host/）`,
+		};
 
 	const name = relativePath.split("/").pop() ?? relativePath;
 	const stem = stemOf(name);
@@ -88,7 +92,8 @@ export function parseContextFile(relativePath: string, raw: string): ParseResult
 			if (trimmed === "" || trimmed.startsWith("#")) continue;
 
 			const colon = trimmed.indexOf(":");
-			if (colon === -1) return { ok: false, warning: `${relativePath}: 无法解析 frontmatter 行「${trimmed}」` };
+			if (colon === -1)
+				return { ok: false, warning: `${relativePath}: 无法解析 frontmatter 行「${trimmed}」` };
 
 			const key = trimmed.slice(0, colon).trim();
 			const value = trimmed.slice(colon + 1).trim();
@@ -96,14 +101,21 @@ export function parseContextFile(relativePath: string, raw: string): ParseResult
 			if (key === "hosts") {
 				const list = parseFlowList(value);
 				if (list === null || list.length === 0) {
-					return { ok: false, warning: `${relativePath}: hosts 必须是非空列表，如 [desktop-3ubepm3]` };
+					return {
+						ok: false,
+						warning: `${relativePath}: hosts 必须是非空列表，如 [desktop-3ubepm3]`,
+					};
 				}
 				hosts = list;
 			}
 
 			if (key === "description") {
 				const quoted = /^"([^"]*)"$/.exec(value);
-				if (quoted === null) return { ok: false, warning: `${relativePath}: description 必须是双引号字符串，如 "项目 Java 约定"` };
+				if (quoted === null)
+					return {
+						ok: false,
+						warning: `${relativePath}: description 必须是双引号字符串，如 "项目 Java 约定"`,
+					};
 				description = quoted[1];
 			}
 		}
@@ -113,7 +125,17 @@ export function parseContextFile(relativePath: string, raw: string): ParseResult
 		return { ok: false, warning: `${relativePath}: host/ 下的文件必须写 hosts` };
 	}
 
-	return { ok: true, entry: { relativePath, group, stem, body: (front ? front.body : raw).trim(), hosts, description } };
+	return {
+		ok: true,
+		entry: {
+			relativePath,
+			group,
+			stem,
+			body: (front ? front.body : raw).trim(),
+			hosts,
+			description,
+		},
+	};
 }
 
 /**
@@ -147,7 +169,10 @@ export function selectContextFiles(
 }
 
 /** 拼成注入系统提示词的那一块：`<extra-context dir="<目录>">` 起、`</extra-context>` 收；段标题是相对 `context/` 的路径。 */
-export function composeContextBlock(files: readonly { relativePath: string; content: string }[], label: string): string {
+export function composeContextBlock(
+	files: readonly { relativePath: string; content: string }[],
+	label: string,
+): string {
 	const sections = files.map((file) => `# ${file.relativePath}\n\n${file.content}`).join("\n\n");
 	return `<extra-context dir="${label}">\n\n${sections}\n\n</extra-context>`;
 }
@@ -158,7 +183,11 @@ export function composeContextBlock(files: readonly { relativePath: string; cont
  * 锚点是 pi 渲染的 `<project_instructions path="<globalPath>">` 开标签，路径必须完全相等——同一个 `<project_context>` 里还有项目自己的 AGENTS.md，不能靠「第一个」猜。
  * 找不到锚点返回 `undefined`，由调用方决定怎么退。
  */
-export function placeAfterGlobalAgents(systemPrompt: string, block: string, globalPath: string): string | undefined {
+export function placeAfterGlobalAgents(
+	systemPrompt: string,
+	block: string,
+	globalPath: string,
+): string | undefined {
 	const openTag = `<project_instructions path="${globalPath}">`;
 	const start = systemPrompt.indexOf(openTag);
 	if (start === -1) return undefined;
@@ -168,13 +197,20 @@ export function placeAfterGlobalAgents(systemPrompt: string, block: string, glob
 	const stop = end + endTag.length;
 
 	const globalSection = systemPrompt.slice(start, stop);
-	const rest = (systemPrompt.slice(0, start) + systemPrompt.slice(stop)).replace(/\n{3,}/g, "\n\n").replace(/\n\n(<\/project_context>)/g, "\n$1");
+	const rest = (systemPrompt.slice(0, start) + systemPrompt.slice(stop))
+		.replace(/\n{3,}/g, "\n\n")
+		.replace(/\n\n(<\/project_context>)/g, "\n$1");
 	return `${globalSection}\n\n${block}\n\n${rest}`;
 }
 
 export interface ContextDumpInput {
 	/** 与 `composeContextBlock` 同一批条目，顺序即注入顺序。 */
-	files: readonly { relativePath: string; content: string; hosts: string[] | null; description: string | null }[];
+	files: readonly {
+		relativePath: string;
+		content: string;
+		hosts: string[] | null;
+		description: string | null;
+	}[];
 	/** 目录的显示写法，如 `~/.pi/agent/context`。 */
 	dirLabel: string;
 	cwd: string;
@@ -211,12 +247,24 @@ export function composeContextDump(input: ContextDumpInput): string {
 		const group = groupOf(file.relativePath) ?? "always";
 		const name = file.relativePath.split("/").pop() ?? file.relativePath;
 		const stem = stemOf(name);
-		const gate = file.hosts !== null ? `hosts: [${file.hosts.join(", ")}]` : group === "project" ? `load: ${stem}` : "总是加载";
+		const gate =
+			file.hosts !== null
+				? `hosts: [${file.hosts.join(", ")}]`
+				: group === "project"
+					? `load: ${stem}`
+					: "总是加载";
 		const description = (file.description ?? "").replace(/\|/g, "\\|");
-		lines.push(`| ${file.relativePath} | ${description} | ${input.dirLabel}/${file.relativePath} | ${gate} |`);
+		lines.push(
+			`| ${file.relativePath} | ${description} | ${input.dirLabel}/${file.relativePath} | ${gate} |`,
+		);
 	}
 
-	lines.push("", "## 警告", "", input.warnings.length > 0 ? input.warnings.map((line) => `- ${line}`).join("\n") : "无");
+	lines.push(
+		"",
+		"## 警告",
+		"",
+		input.warnings.length > 0 ? input.warnings.map((line) => `- ${line}`).join("\n") : "无",
+	);
 	return `${lines.join("\n")}\n`;
 }
 

@@ -81,7 +81,12 @@ function frontmatter(raw) {
 		const value = text.slice(colon + 1).trim();
 		if (key === "hosts") {
 			const list = /^\[(.*)\]$/.exec(value);
-			const parsed = list ? list[1].split(",").map((item) => item.trim()).filter(Boolean) : [];
+			const parsed = list
+				? list[1]
+						.split(",")
+						.map((item) => item.trim())
+						.filter(Boolean)
+				: [];
 			if (parsed.length > 0) result.hosts = parsed;
 			else result.badHosts = true;
 		}
@@ -107,8 +112,22 @@ const files = walk(root)
 		const group = rel.includes("/") && GROUPS.includes(head) ? head : "always";
 		const fm = frontmatter(readFileSync(full, "utf8"));
 		const stem = rel.split("/").pop().replace(/\.md$/i, "");
-		const gate = group === "host" ? `hosts: [${(fm.hosts ?? []).join(", ")}]` : group === "project" ? `load: ${stem}` : "always";
-		return { path: rel, group, stem, gate, hosts: fm.hosts, description: fm.description, badHosts: fm.badHosts, badDescription: fm.badDescription };
+		const gate =
+			group === "host"
+				? `hosts: [${(fm.hosts ?? []).join(", ")}]`
+				: group === "project"
+					? `load: ${stem}`
+					: "always";
+		return {
+			path: rel,
+			group,
+			stem,
+			gate,
+			hosts: fm.hosts,
+			description: fm.description,
+			badHosts: fm.badHosts,
+			badDescription: fm.badDescription,
+		};
 	})
 	.sort((left, right) => left.path.localeCompare(right.path));
 
@@ -130,5 +149,7 @@ for (const file of rows) {
 	else if (!file.description) notes.push("MISSING description");
 	if (notes.length > 0) notes.push("whole file is skipped");
 	const suffix = notes.length > 0 ? `  (${notes.join(", ")})` : "";
-	console.log(`${file.path.padEnd(width)}  ${file.gate.padEnd(34)}  ${file.description ?? "-"}${suffix}`);
+	console.log(
+		`${file.path.padEnd(width)}  ${file.gate.padEnd(34)}  ${file.description ?? "-"}${suffix}`,
+	);
 }

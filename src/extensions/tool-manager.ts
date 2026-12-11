@@ -760,9 +760,7 @@ const failureReportTool = defineTool({
 				maximum: 100,
 			}),
 		),
-		tool: Type.Optional(
-			Type.String({ description: "Only failures of this exact tool name" }),
-		),
+		tool: Type.Optional(Type.String({ description: "Only failures of this exact tool name" })),
 	}),
 	promptSnippet:
 		"tool_failure_report: recurring tool-failure signatures with counts, samples and last-seen dates",
@@ -774,9 +772,7 @@ const failureReportTool = defineTool({
 		const filtered = params.tool ? rows.filter((row) => row.tool === params.tool) : rows;
 		const limit = params.limit ?? 20;
 		return {
-			content: [
-				{ type: "text" as const, text: formatErrorTable(filtered, limit).join("\n") },
-			],
+			content: [{ type: "text" as const, text: formatErrorTable(filtered, limit).join("\n") }],
 			details: {
 				signatures: filtered.length,
 				failures: filtered.reduce((sum, row) => sum + row.count, 0),
@@ -981,17 +977,15 @@ export default function toolManager(pi: ExtensionAPI) {
 			return;
 		}
 		if (rest) {
-			ctx.ui.notify(
-				`未知参数 "${rest}"。用法：/tools usage [errors | clear [all]]`,
-				"warning",
-			);
+			ctx.ui.notify(`未知参数 "${rest}"。用法：/tools usage [errors | clear [all]]`, "warning");
 			return;
 		}
 		ctx.ui.notify(formatUsageTable(readMergedUsage()).join("\n"), "info");
 	};
 
 	pi.registerCommand("tools", {
-		description: "Interactively enable/disable tools (/tools, /tools clear [global], /tools usage, /tools usage errors)",
+		description:
+			"Interactively enable/disable tools (/tools, /tools clear [global], /tools usage, /tools usage errors)",
 		getArgumentCompletions: (argumentPrefix: string) => {
 			const p = argumentPrefix.trim().toLowerCase();
 			const items = [

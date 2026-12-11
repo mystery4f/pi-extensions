@@ -35,17 +35,23 @@ const entry = (relativePath: string, extra: Partial<ContextFileEntry> = {}): Con
 
 describe("isScannableName", () => {
 	test("accepts plain markdown files", () => {
-		for (const name of ["kf.md", "Java.MD", "01-habits.md"]) assert.equal(isScannableName(name), true, name);
+		for (const name of ["kf.md", "Java.MD", "01-habits.md"])
+			assert.equal(isScannableName(name), true, name);
 	});
 
 	test("skips Syncthing conflict copies and temp files", () => {
-		for (const name of ["kf.sync-conflict-20261209-101010-ABCDE.md", "KF.SYNC-CONFLICT-x.md", "~syncthing~kf.md"]) {
+		for (const name of [
+			"kf.sync-conflict-20261209-101010-ABCDE.md",
+			"KF.SYNC-CONFLICT-x.md",
+			"~syncthing~kf.md",
+		]) {
 			assert.equal(isScannableName(name), false, name);
 		}
 	});
 
 	test("skips hidden files and everything that is not markdown", () => {
-		for (const name of [".hidden.md", "notes.txt", "kf.md.bak", "md"]) assert.equal(isScannableName(name), false, name);
+		for (const name of [".hidden.md", "notes.txt", "kf.md.bak", "md"])
+			assert.equal(isScannableName(name), false, name);
 	});
 });
 
@@ -88,7 +94,10 @@ describe("parseContextFile", () => {
 	});
 
 	test("strips frontmatter from the injected body and reads the host gate", () => {
-		const parsed = parseContextFile("host/kf.md", "---\nhosts: [desktop-3ubepm3, mcr-arch]\n---\n\n正文\n");
+		const parsed = parseContextFile(
+			"host/kf.md",
+			"---\nhosts: [desktop-3ubepm3, mcr-arch]\n---\n\n正文\n",
+		);
 		assert.equal(parsed.ok, true);
 		if (!parsed.ok) return;
 		assert.equal(parsed.entry.body, "正文");
@@ -126,14 +135,20 @@ describe("parseContextFile", () => {
 	});
 
 	test("accepts quoted list items, comments and ignores unknown keys", () => {
-		const parsed = parseContextFile("host/kf.md", '---\n# 注释\nhosts: ["desktop-3ubepm3"]\ntitle: 随便\n---\n正文\n');
+		const parsed = parseContextFile(
+			"host/kf.md",
+			'---\n# 注释\nhosts: ["desktop-3ubepm3"]\ntitle: 随便\n---\n正文\n',
+		);
 		assert.equal(parsed.ok, true);
 		if (!parsed.ok) return;
 		assert.deepEqual(parsed.entry.hosts, ["desktop-3ubepm3"]);
 	});
 
 	test("keeps a quoted description out of the injected body", () => {
-		const parsed = parseContextFile("project/java.md", '---\ndescription: "Java 约定"\n---\n正文\n');
+		const parsed = parseContextFile(
+			"project/java.md",
+			'---\ndescription: "Java 约定"\n---\n正文\n',
+		);
 		assert.equal(parsed.ok, true);
 		if (!parsed.ok) return;
 		assert.equal(parsed.entry.description, "Java 约定");
@@ -141,7 +156,7 @@ describe("parseContextFile", () => {
 	});
 
 	test("a description without double quotes skips the whole file", () => {
-		const parsed = parseContextFile("project/java.md", '---\ndescription: Java 约定\n---\n正文\n');
+		const parsed = parseContextFile("project/java.md", "---\ndescription: Java 约定\n---\n正文\n");
 		assert.equal(parsed.ok, false);
 		if (parsed.ok) return;
 		assert.match(parsed.warning, /description 必须是双引号字符串/);
@@ -172,7 +187,12 @@ describe("parseContextFile", () => {
 describe("selectContextFiles", () => {
 	test("orders always → project → host, each by file name case-insensitively", () => {
 		const picked = selectContextFiles(
-			[entry("host/kg.md", { hosts: ["pc"] }), entry("project/jz.md"), entry("b.md"), entry("always/A.md")],
+			[
+				entry("host/kg.md", { hosts: ["pc"] }),
+				entry("project/jz.md"),
+				entry("b.md"),
+				entry("always/A.md"),
+			],
 			"pc",
 			["jz"],
 		).files;
@@ -183,7 +203,11 @@ describe("selectContextFiles", () => {
 	});
 
 	test("the host gate wins over the project list", () => {
-		const picked = selectContextFiles([entry("host/kf.md", { hosts: ["desktop-3ubepm3"] })], "mcr-arch", ["kf"]).files;
+		const picked = selectContextFiles(
+			[entry("host/kf.md", { hosts: ["desktop-3ubepm3"] })],
+			"mcr-arch",
+			["kf"],
+		).files;
 		assert.deepEqual(picked, []);
 	});
 
@@ -214,22 +238,31 @@ describe("composeContextBlock", () => {
 			],
 			"~/.pi/agent/context",
 		);
-		assert.equal(block, '<extra-context dir="~/.pi/agent/context">\n\n# host/kf.md\n\nKF\n\n# project/java.md\n\nJava\n\n</extra-context>');
+		assert.equal(
+			block,
+			'<extra-context dir="~/.pi/agent/context">\n\n# host/kf.md\n\nKF\n\n# project/java.md\n\nJava\n\n</extra-context>',
+		);
 	});
 });
 
-
 describe("placeAfterGlobalAgents", () => {
 	const globalPath = "/home/.pi/agent/AGENTS.md";
-	const global = '<project_instructions path="/home/.pi/agent/AGENTS.md">\n## Language Rules\n</project_instructions>';
-	const project = '<project_instructions path="/repo/AGENTS.md">\nrepo rules\n</project_instructions>';
-	const pc = (inner: string): string => `<project_context>\nProject-specific instructions and guidelines:\n\n${inner}\n</project_context>`;
-	const block = '<extra-context dir="~/.pi/agent/context">\n\n# always/behavior.md\n\nBODY\n\n</extra-context>';
+	const global =
+		'<project_instructions path="/home/.pi/agent/AGENTS.md">\n## Language Rules\n</project_instructions>';
+	const project =
+		'<project_instructions path="/repo/AGENTS.md">\nrepo rules\n</project_instructions>';
+	const pc = (inner: string): string =>
+		`<project_context>\nProject-specific instructions and guidelines:\n\n${inner}\n</project_context>`;
+	const block =
+		'<extra-context dir="~/.pi/agent/context">\n\n# always/behavior.md\n\nBODY\n\n</extra-context>';
 
 	test("moves the global AGENTS.md section to the front and puts the block right after it", () => {
 		const prompt = `You are pi.\n\n<tools>TOOLS</tools>\n\n${pc(`${global}\n\n${project}`)}\n\n<skills>SKILLS</skills>`;
 		const placed = placeAfterGlobalAgents(prompt, block, globalPath);
-		assert.equal(placed, `${global}\n\n${block}\n\nYou are pi.\n\n<tools>TOOLS</tools>\n\n${pc(project)}\n\n<skills>SKILLS</skills>`);
+		assert.equal(
+			placed,
+			`${global}\n\n${block}\n\nYou are pi.\n\n<tools>TOOLS</tools>\n\n${pc(project)}\n\n<skills>SKILLS</skills>`,
+		);
 	});
 
 	test("matches the exact path, not the first project_instructions", () => {
@@ -243,7 +276,14 @@ describe("placeAfterGlobalAgents", () => {
 	});
 
 	test("returns undefined when the open tag has no closing tag", () => {
-		assert.equal(placeAfterGlobalAgents('<project_instructions path="/home/.pi/agent/AGENTS.md">dangling', block, globalPath), undefined);
+		assert.equal(
+			placeAfterGlobalAgents(
+				'<project_instructions path="/home/.pi/agent/AGENTS.md">dangling',
+				block,
+				globalPath,
+			),
+			undefined,
+		);
 	});
 
 	test("the separator left behind where the section was removed is collapsed to one blank line", () => {
@@ -255,7 +295,12 @@ describe("composeContextDump", () => {
 	test("starts with the injected block, then the source table and warnings", () => {
 		const dump = composeContextDump({
 			files: [
-				{ relativePath: "host/kf.md", content: "KF", hosts: ["desktop-3ubepm3"], description: "KF 规则" },
+				{
+					relativePath: "host/kf.md",
+					content: "KF",
+					hosts: ["desktop-3ubepm3"],
+					description: "KF 规则",
+				},
 				{ relativePath: "project/java.md", content: "Java", hosts: null, description: null },
 			],
 			dirLabel: "~/.pi/agent/context",
@@ -265,10 +310,22 @@ describe("composeContextDump", () => {
 			warnings: [],
 			generatedAt: "2026-12-09T00:00:00.000Z",
 		});
-		assert.match(dump, /^# extra-files context\n\n生成时间: 2026-12-09T00:00:00.000Z\ncwd: D:\/code\/p\ndevice: desktop-3ubepm3\n/);
-		assert.match(dump, /\n点名表: \[java\]\n\n## 注入原文\n\n<extra-context dir="~\/.pi\/agent\/context">\n\n# host\/kf\.md\n/);
-		assert.match(dump, /\| host\/kf\.md \| KF 规则 \| ~\/.pi\/agent\/context\/host\/kf\.md \| hosts: \[desktop-3ubepm3\] \|/);
-		assert.match(dump, /\| project\/java\.md \|  \| ~\/.pi\/agent\/context\/project\/java\.md \| load: java \|/);
+		assert.match(
+			dump,
+			/^# extra-files context\n\n生成时间: 2026-12-09T00:00:00.000Z\ncwd: D:\/code\/p\ndevice: desktop-3ubepm3\n/,
+		);
+		assert.match(
+			dump,
+			/\n点名表: \[java\]\n\n## 注入原文\n\n<extra-context dir="~\/.pi\/agent\/context">\n\n# host\/kf\.md\n/,
+		);
+		assert.match(
+			dump,
+			/\| host\/kf\.md \| KF 规则 \| ~\/.pi\/agent\/context\/host\/kf\.md \| hosts: \[desktop-3ubepm3\] \|/,
+		);
+		assert.match(
+			dump,
+			/\| project\/java\.md \|  \| ~\/.pi\/agent\/context\/project\/java\.md \| load: java \|/,
+		);
 		assert.match(dump, /\n## 警告\n\n无\n$/);
 	});
 
