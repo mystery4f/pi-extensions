@@ -11,7 +11,6 @@ import {
 	composeContextBlock,
 	composeContextDump,
 	groupOf,
-	insertAfterProjectContext,
 	isScannableName,
 	parseContextFile,
 	selectContextFiles,
@@ -218,48 +217,6 @@ describe("composeContextBlock", () => {
 	});
 });
 
-describe("insertAfterProjectContext", () => {
-	test("inserts the block right after the global agent AGENTS.md block", () => {
-		const prompt = [
-			"before",
-			"<project_context>",
-			'<project_instructions path="C:/Users/Administrator/.pi/agent/AGENTS.md">',
-			"global",
-			"</project_instructions>",
-			'<project_instructions path="C:/repo/AGENTS.md">',
-			"repo",
-			"</project_instructions>",
-			"</project_context>",
-			"after",
-		].join("\n");
-		const expected = [
-			"before",
-			"<project_context>",
-			'<project_instructions path="C:/Users/Administrator/.pi/agent/AGENTS.md">',
-			"global",
-			"</project_instructions>",
-			"<extra-context/>",
-			'<project_instructions path="C:/repo/AGENTS.md">',
-			"repo",
-			"</project_instructions>",
-			"</project_context>",
-			"after",
-		].join("\n");
-		assert.equal(insertAfterProjectContext(prompt, "<extra-context/>"), expected);
-	});
-
-	test("falls back to the end of project_context when the global file is absent", () => {
-		const prompt = "before\n<project_context>\n<project_instructions path=\"x\">rules</project_instructions>\n</project_context>\nafter";
-		assert.equal(
-			insertAfterProjectContext(prompt, "<extra-context/>"),
-			'before\n<project_context>\n<project_instructions path="x">rules</project_instructions>\n</project_context>\n<extra-context/>\nafter',
-		);
-	});
-
-	test("appends when there is no project_context section", () => {
-		assert.equal(insertAfterProjectContext("base", "<extra-context/>"), "base\n<extra-context/>");
-	});
-});
 
 describe("composeContextDump", () => {
 	test("starts with the injected block, then the source table and warnings", () => {

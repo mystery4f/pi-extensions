@@ -207,7 +207,7 @@ description: "KF 公司仓库的环境规则"
 - 读全局 `extraContext.dir` 得到目录，扫根目录 + `always/`、`project/`、`host/` 各一层，跳过隐藏文件、`.sync-conflict` 与 `~syncthing~`
 - 逐个解析 frontmatter：坏 frontmatter、`host/` 下缺 `hosts` 的文件跳过并记警告
 - 按 `hosts` 过滤；`project/` 下的文件还要被项目 `extraContext.load` 点中
-- 按「根 → project → host」分组、组内按文件名排序注入正文，frontmatter 已剥离；整块以 `<extra-context dir="~/.pi/agent/context">` 起、`</extra-context>` 收，每个文件是 `# <相对 context/ 的路径>` 段（如 `# host/kf.md`）；插在 `~/.pi/agent/AGENTS.md` 的 `</project_instructions>` 之后（找不到该文件时退回 `</project_context>` 之后），不在提示词末尾
+- 按「根 → project → host」分组、组内按文件名排序注入正文，frontmatter 已剥离；整块以 `<extra-context dir="~/.pi/agent/context">` 起、`</extra-context>` 收，每个文件是 `# <相对 context/ 的路径>` 段（如 `# host/kf.md`）；放在系统提示词最前面（紧挨 AGENTS.md 段），不在 tools/rules/docs 之后
 
 **查看现有文件与描述**：`node skills/extra-context-files/list-context.mjs`（`--missing` 只看缺描述的，`--json` 给脚本用，`--dir <路径>` 换目录）。`host/` 缺 `hosts`、`description` 没包双引号这类会让整文件被跳过的写法，会就地标出来。
 

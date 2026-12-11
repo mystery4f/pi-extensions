@@ -152,23 +152,6 @@ export function composeContextBlock(files: readonly { relativePath: string; cont
 	return `<extra-context dir="${label}">\n\n${sections}\n\n</extra-context>`;
 }
 
-/** 把注入块紧跟在 `~/.pi/agent/AGENTS.md` 的 `</project_instructions>` 之后；找不到该文件就退回 `</project_context>` 之后，再没有就追加到末尾。 */
-export function insertAfterProjectContext(systemPrompt: string, block: string): string {
-	const globalAgents = /<project_instructions path="[^"]*[\\/]\.pi[\\/]agent[\\/]AGENTS(?:\.override)?\.md">/.exec(systemPrompt);
-	if (globalAgents) {
-		const close = systemPrompt.indexOf("</project_instructions>", globalAgents.index);
-		if (close !== -1) {
-			const end = close + "</project_instructions>".length;
-			return `${systemPrompt.slice(0, end)}\n${block}${systemPrompt.slice(end)}`;
-		}
-	}
-
-	const marker = "</project_context>";
-	const at = systemPrompt.lastIndexOf(marker);
-	if (at === -1) return `${systemPrompt}\n${block}`;
-	const end = at + marker.length;
-	return `${systemPrompt.slice(0, end)}\n${block}${systemPrompt.slice(end)}`;
-}
 
 export interface ContextDumpInput {
 	/** 与 `composeContextBlock` 同一批条目，顺序即注入顺序。 */

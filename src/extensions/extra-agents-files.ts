@@ -41,7 +41,6 @@ import { Key, matchesKey, truncateToWidth, visibleWidth, type Component } from "
 import {
 	composeContextBlock,
 	composeContextDump,
-	insertAfterProjectContext,
 	isScannableName,
 	parseContextFile,
 	selectContextFiles,
@@ -264,7 +263,7 @@ export default function extraAgentsFilesExtension(pi: ExtensionAPI) {
 		if (snapshot.files.length === 0) return;
 
 		const block = composeContextBlock(snapshot.files, contextLabel(snapshot.dir));
-		return { systemPrompt: insertAfterProjectContext(event.systemPrompt, block) };
+		return { systemPrompt: `${block}\n\n${event.systemPrompt}` };
 	});
 
 	pi.registerCommand("extra-files", {

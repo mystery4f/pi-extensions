@@ -61,5 +61,5 @@
 ## 修订 2026-12-11 — 标记换成 XML 标签、插到 AGENTS.md 之后
 
 - **包裹标记**改为 `<extra-context dir="~/.pi/agent/context">` … `</extra-context>`（原 `//region` / `//endregion`）：标签自带目录属性，不靠注释语法区分。
-- **注入位置**改为紧跟 `~/.pi/agent/AGENTS.md` 的 `</project_instructions>` 之后（找不到该文件时退回 `</project_context>` 之后），而不是拼在整段系统提示词末尾（原实现落在 `<memory_index>` 之后）。`before_agent_start` 里用 `insertAfterProjectContext()` 在渲染后的 prompt 字符串上做插入；再找不到就追加到末尾。
-- 证据：`npx tsc --noEmit` 退出 0；`src/extensions/__tests__/context-files.test.ts` 27 项通过（含新增 `insertAfterProjectContext` 三条）。
+- **注入位置**：`before_agent_start` 直接把块放在 `event.systemPrompt` 最前面，让 `<extra-context>` 成为全局系统提示词的一部分、紧挨在 AGENTS.md 段之后，而不是落在 tools/rules/docs 后面；不再依赖 prompt 里 `</project_instructions>` 的位置。
+- 证据：`npx tsc --noEmit` 退出 0；`src/extensions/__tests__/context-files.test.ts` 24 项通过。
