@@ -3,9 +3,9 @@ name: extra-context-files
 description: "Add, edit or debug Pi context files — context/ with always/, project/, host/ gates, extraContext.dir and /extra-files. Use when a rule file must load every session."
 metadata:
   author: mystery4f
-  version: "3.3"
+  version: "3.4"
 created: 2026-12-05T16:30
-updated: 2026-12-11T15:00
+updated: 2026-12-11T21:40
 ---
 
 # Extra Context Files
@@ -55,7 +55,8 @@ description: "Company KF environment rules"
 - `description` — a double-quoted one-liner saying what the file is **for**. Never an inventory of what it currently contains: a list makes a later reader believe nothing else belongs there. Shown by `/extra-files show` and in the `context` dump; never injected.
 - `project: true` is retired and ignored — the `project/` subdirectory carries that gate now.
 - Unsupported syntax: block lists, nested maps, multi-line values. A value must be a one-line `[a, b]` list. Unknown keys are ignored, so other tools may keep their own keys here.
-- Frontmatter is stripped before injection. The whole set is inserted right after the `~/.pi/agent/AGENTS.md` project-instructions block (falling back to the end of `<project_context>` when that file is absent), not at the end of the prompt, wrapped in `<extra-context dir="~/.pi/agent/context">` … `</extra-context>`; each file inside is a `# <relative path>` section — `# host/kf.md`, `# project/java.md`, `# always/<name>.md`.
+- Frontmatter is stripped before injection. The whole set is wrapped in `<extra-context dir="~/.pi/agent/context">` … `</extra-context>`; each file inside is a `# <relative path>` section — `# host/kf.md`, `# project/java.md`, `# always/<name>.md`.
+- Placement: the global `~/.pi/agent/AGENTS.md` project-instructions block is moved to the very front of the system prompt and the `<extra-context>` block follows it; everything else keeps pi's native order. When that block cannot be found the extension falls back to putting the set at the very front and `/extra-files show` lists a warning. Every turn re-applies the same placement, so the prompt head is byte-identical across turns (`docs/adr/0007-extra-context-after-global-agents.md`).
 - A malformed file — `hosts: pc` without brackets, `description` without double quotes, or a `host/` file with no `hosts` — is skipped whole and shows up in `/extra-files` as a warning. It never blocks startup and is never guessed.
 
 ## Gate a file to a project

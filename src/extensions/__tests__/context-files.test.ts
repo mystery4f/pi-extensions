@@ -13,6 +13,7 @@ import {
 	groupOf,
 	isScannableName,
 	parseContextFile,
+	placeAfterGlobalAgents,
 	selectContextFiles,
 	stemOf,
 	type ContextFileEntry,
@@ -218,6 +219,38 @@ describe("composeContextBlock", () => {
 });
 
 
+describe("placeAfterGlobalAgents", () => {
+	const globalPath = "/home/.pi/agent/AGENTS.md";
+	const global = '<project_instructions path="/home/.pi/agent/AGENTS.md">\n## Language Rules\n</project_instructions>';
+	const project = '<project_instructions path="/repo/AGENTS.md">\nrepo rules\n</project_instructions>';
+	const pc = (inner: string): string => `<project_context>\nProject-specific instructions and guidelines:\n\n${inner}\n</project_context>`;
+	const block = '<extra-context dir="~/.pi/agent/context">\n\n# always/behavior.md\n\nBODY\n\n</extra-context>';
+
+	test("moves the global AGENTS.md section to the front and puts the block right after it", () => {
+		const prompt = `You are pi.\n\n<tools>TOOLS</tools>\n\n${pc(`${global}\n\n${project}`)}\n\n<skills>SKILLS</skills>`;
+		const placed = placeAfterGlobalAgents(prompt, block, globalPath);
+		assert.equal(placed, `${global}\n\n${block}\n\nYou are pi.\n\n<tools>TOOLS</tools>\n\n${pc(project)}\n\n<skills>SKILLS</skills>`);
+	});
+
+	test("matches the exact path, not the first project_instructions", () => {
+		const placed = placeAfterGlobalAgents(pc(`${project}\n\n${global}`), block, globalPath);
+		assert.equal(placed, `${global}\n\n${block}\n\n${pc(project)}`);
+	});
+
+	test("returns undefined when the global section is missing", () => {
+		assert.equal(placeAfterGlobalAgents(pc(project), block, globalPath), undefined);
+		assert.equal(placeAfterGlobalAgents("", block, globalPath), undefined);
+	});
+
+	test("returns undefined when the open tag has no closing tag", () => {
+		assert.equal(placeAfterGlobalAgents('<project_instructions path="/home/.pi/agent/AGENTS.md">dangling', block, globalPath), undefined);
+	});
+
+	test("the separator left behind where the section was removed is collapsed to one blank line", () => {
+		const placed = placeAfterGlobalAgents(`${global}\n\n${global}`, block, globalPath);
+		assert.equal(placed, `${global}\n\n${block}\n\n\n\n${global}`);
+	});
+});
 describe("composeContextDump", () => {
 	test("starts with the injected block, then the source table and warnings", () => {
 		const dump = composeContextDump({

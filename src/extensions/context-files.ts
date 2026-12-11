@@ -152,6 +152,25 @@ export function composeContextBlock(files: readonly { relativePath: string; cont
 	return `<extra-context dir="${label}">\n\n${sections}\n\n</extra-context>`;
 }
 
+/**
+ * 把 `<extra-context>` 块排到全局 AGENTS.md 之后：全局 AGENTS.md 那一段提到整份提示词最前，块紧随其后，其余段落原样跟在后面。
+ *
+ * 锚点是 pi 渲染的 `<project_instructions path="<globalPath>">` 开标签，路径必须完全相等——同一个 `<project_context>` 里还有项目自己的 AGENTS.md，不能靠「第一个」猜。
+ * 找不到锚点返回 `undefined`，由调用方决定怎么退。
+ */
+export function placeAfterGlobalAgents(systemPrompt: string, block: string, globalPath: string): string | undefined {
+	const openTag = `<project_instructions path="${globalPath}">`;
+	const start = systemPrompt.indexOf(openTag);
+	if (start === -1) return undefined;
+	const endTag = `</project_instructions>`;
+	const end = systemPrompt.indexOf(endTag, start);
+	if (end === -1) return undefined;
+	const stop = end + endTag.length;
+
+	const globalSection = systemPrompt.slice(start, stop);
+	const rest = (systemPrompt.slice(0, start) + systemPrompt.slice(stop)).replace(/\n{3,}/g, "\n\n").replace(/\n\n(<\/project_context>)/g, "\n$1");
+	return `${globalSection}\n\n${block}\n\n${rest}`;
+}
 
 export interface ContextDumpInput {
 	/** 与 `composeContextBlock` 同一批条目，顺序即注入顺序。 */

@@ -207,11 +207,11 @@ description: "KF 公司仓库的环境规则"
 - 读全局 `extraContext.dir` 得到目录，扫根目录 + `always/`、`project/`、`host/` 各一层，跳过隐藏文件、`.sync-conflict` 与 `~syncthing~`
 - 逐个解析 frontmatter：坏 frontmatter、`host/` 下缺 `hosts` 的文件跳过并记警告
 - 按 `hosts` 过滤；`project/` 下的文件还要被项目 `extraContext.load` 点中
-- 按「根 → project → host」分组、组内按文件名排序注入正文，frontmatter 已剥离；整块以 `<extra-context dir="~/.pi/agent/context">` 起、`</extra-context>` 收，每个文件是 `# <相对 context/ 的路径>` 段（如 `# host/kf.md`）；放在系统提示词最前面（紧挨 AGENTS.md 段），不在 tools/rules/docs 之后
+- 按「根 → project → host」分组、组内按文件名排序注入正文，frontmatter 已剥离；整块以 `<extra-context dir="~/.pi/agent/context">` 起、`</extra-context>` 收，每个文件是 `# <相对 context/ 的路径>` 段（如 `# host/kf.md`）；全局 AGENTS.md 段提到系统提示词最前、块紧跟其后（找不到该段时退回整份最前面并在 `/extra-files show` 警告），不在 tools/rules/docs 之后
 
 **查看现有文件与描述**：`node skills/extra-context-files/list-context.mjs`（`--missing` 只看缺描述的，`--json` 给脚本用，`--dir <路径>` 换目录）。`host/` 缺 `hosts`、`description` 没包双引号这类会让整文件被跳过的写法，会就地标出来。
 
-`/extra-files` 不写任何配置——增删改都是直接改 Markdown；唯一例外是 `load`，它把当前项目的启用名单写回该项目自己的 `.pi/settings.json`。设计与取舍见 [ADR 0006](docs/adr/0006-context-dir-frontmatter-metadata.md)。
+`/extra-files` 不写任何配置——增删改都是直接改 Markdown；唯一例外是 `load`，它把当前项目的启用名单写回该项目自己的 `.pi/settings.json`。设计与取舍见 [ADR 0006](docs/adr/0006-context-dir-frontmatter-metadata.md)；块在提示词里的位置见 [ADR 0007](docs/adr/0007-extra-context-after-global-agents.md)。
 
 ---
 ### auto-add-dir

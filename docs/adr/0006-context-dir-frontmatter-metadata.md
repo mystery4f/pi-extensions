@@ -63,3 +63,7 @@
 - **包裹标记**改为 `<extra-context dir="~/.pi/agent/context">` … `</extra-context>`（原 `//region` / `//endregion`）：标签自带目录属性，不靠注释语法区分。
 - **注入位置**：`before_agent_start` 直接把块放在 `event.systemPrompt` 最前面，让 `<extra-context>` 成为全局系统提示词的一部分、紧挨在 AGENTS.md 段之后，而不是落在 tools/rules/docs 后面；不再依赖 prompt 里 `</project_instructions>` 的位置。
 - 证据：`npx tsc --noEmit` 退出 0；`src/extensions/__tests__/context-files.test.ts` 24 项通过。
+
+## 修订 2026-12-11 — 全局 AGENTS.md 提到最前，块排第二
+
+「块放整份提示词最前面」把全局 `~/.pi/agent/AGENTS.md` 挤到后面，与「全局规则优先」相悖。改为 `placeAfterGlobalAgents()` 把全局 AGENTS.md 段提到最前、块紧跟其后，其余段落保持 pi 原生顺序；找不到该段时退回上一版的前插并在 `/extra-files show` 警告。注入位置的决定移到 [ADR 0007](0007-extra-context-after-global-agents.md)，本文件不再修订位置。

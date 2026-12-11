@@ -43,6 +43,7 @@ import {
 	composeContextDump,
 	isScannableName,
 	parseContextFile,
+	placeAfterGlobalAgents,
 	selectContextFiles,
 	type ContextFileEntry,
 } from "./context-files.js";
@@ -250,6 +251,8 @@ class ProjectStemChecklist implements Component {
 
 export default function extraAgentsFilesExtension(pi: ExtensionAPI) {
 	let snapshot: ContextSnapshot = { files: [], warnings: [], ignoredDirs: [], projectStems: [], dir: "" };
+	/** 本轮注入位置是否退回了前插；只给 `/extra-files show` 看。 */
+	let placementWarning: string | undefined;
 
 	const reload = (cwd: string) => {
 		snapshot = collect(cwd);
@@ -263,7 +266,9 @@ export default function extraAgentsFilesExtension(pi: ExtensionAPI) {
 		if (snapshot.files.length === 0) return;
 
 		const block = composeContextBlock(snapshot.files, contextLabel(snapshot.dir));
-		return { systemPrompt: `${block}\n\n${event.systemPrompt}` };
+		const placed = placeAfterGlobalAgents(event.systemPrompt, block, path.join(AGENT_DIR, "AGENTS.md"));
+		placementWarning = placed === undefined ? `没在提示词里找到全局 AGENTS.md（${path.join(AGENT_DIR, "AGENTS.md")}），已退回整份提示词最前面` : undefined;
+		return { systemPrompt: placed ?? `${block}\n\n${event.systemPrompt}` };
 	});
 
 	pi.registerCommand("extra-files", {
@@ -299,8 +304,9 @@ export default function extraAgentsFilesExtension(pi: ExtensionAPI) {
 	});
 
 	function cmdShow(ctx: ExtensionCommandContext) {
-		const warnings = snapshot.warnings.length ? `\n⚠️ ${snapshot.warnings.join("\n⚠️ ")}` : "";
-		const level = snapshot.warnings.length ? "warning" : "info";
+		const warningLines = [...snapshot.warnings, ...(placementWarning ? [placementWarning] : [])];
+		const warnings = warningLines.length ? `\n⚠️ ${warningLines.join("\n⚠️ ")}` : "";
+		const level = warningLines.length ? "warning" : "info";
 		const where = `目录: ${snapshot.dir}`;
 		const ignored = snapshot.ignoredDirs.length
 			? `\n忽略的目录: ${snapshot.ignoredDirs.join(", ")}（只扫描 always/、project/、host/）`

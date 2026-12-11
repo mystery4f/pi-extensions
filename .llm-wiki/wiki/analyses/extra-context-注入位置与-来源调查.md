@@ -8,7 +8,9 @@ tags:
   - extra-context
 created: 2026-12-11
 updated: 2026-12-11
----
+updated: 2026-12-11
+superseded: 2026-12-11
+superseded_by: ADR 0007 — extra-context-after-global-agents
 
 # extra-context 注入位置与 `---` 来源调查
 
@@ -42,5 +44,5 @@ updated: 2026-12-11
 
 ## 决策
 
-- 保留 guardian 的提示词重排（`PI_CACHE_GUARD_NO_PROMPT_REWRITE` 不设置，即 0）：缓存收益（技能压缩、稳定前缀）大于 `---` 的观感成本；`~/.pi/agent/.env` 不保留该键。
+- 已被取代（2026-12-11，`docs/adr/0007-extra-context-after-global-agents.md`）：`~/.pi/agent/.env` 现设 `PI_CACHE_GUARD_NO_PROMPT_REWRITE=1`，guardian 只做冻结；本仓库扩展把全局 AGENTS.md 段提到最前、`<extra-context>` 块紧跟其后。
 - 若以后既要去掉 `---` 又想保留技能压缩，需要改 pi-cache-guardian 源码（npm 包，升级会覆盖）或推动上游加「只关重排」的开关。
